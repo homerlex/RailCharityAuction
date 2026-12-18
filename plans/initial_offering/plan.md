@@ -327,6 +327,11 @@ after a decline is always safe. A retry after a timeout can't happen until the e
 - After 5 reconcile tries the order stays `payment_pending`, it is flagged on the admin dashboard,
   and admins get an alert. An admin settles it by hand (mark paid with a reference, or mark not charged).
 - A recurring sweep (every 10 minutes) picks up `unknown` attempts older than 15 minutes, in case a job was lost.
+- **Interrupted calls:** an attempt still `pending` after 15 minutes means the process died between the gateway
+  call and recording its result (the gateway call itself times out in seconds). The same sweep marks it `unknown`
+  and reconciles it right away with its original key, so a charge that went through is found and never repeated.
+  An admin's manual settle also accepts such an attempt; a `pending` attempt newer than that may still be in
+  flight and is left alone.
 - Idempotent: an attempt that is no longer `unknown` is skipped.
 
 ---
@@ -839,3 +844,11 @@ Phase 5, shipments and scenarios in Phase 6. Each of those phases updates the se
 - **High bidder vs. reserve (2026-12-18):** a high bidder whose bid is under the hidden reserve can raise their own
   bid to try to meet it (before, `AlreadyHigh` blocked them, so the auction could only close unsold). Once the
   reserve is met, or when there is no reserve, raising your own bid is still refused (§3.3).
+- **Review fixes, RCA-9 (2026-12-18):**
+  - **State transitions lock and reload.** `transition_to!` takes a row lock (which re-reads the row) before checking
+    the move, so a copy loaded earlier can't overwrite a newer status. Lock order across records:
+    order → shipment → payment/shipment attempts. Delivery locks the order first: a refunded order stays refunded
+    (the shipment is still recorded as delivered) and only a paid one becomes `fulfilled`.
+  - **Interrupted payments recover (§5).** Stale `pending` attempts are swept to `unknown` and reconciled by their
+    original key; manual settle accepts them too. Before, nothing ever looked at them and the order stayed
+    `payment_pending` for good.

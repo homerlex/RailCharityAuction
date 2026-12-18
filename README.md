@@ -143,6 +143,10 @@ How it stays safe:
   emailed to try again. If the gateway keeps timing out it retries with backoff; after 5 tries admins are
   emailed and the order is flagged on the dashboard to be settled by hand (*Mark paid* with the gateway
   reference, or *Mark not charged*). A sweep every 10 minutes re-checks unknown attempts older than 15 minutes.
+- If the app is **interrupted mid-payment** (the process dies after calling the gateway but before recording the
+  result), the attempt stays `pending`. After 15 minutes the same sweep marks it unknown and reconciles it with its
+  original key, so the charge is found if it went through and is never made twice. Admins can also settle it by
+  hand once it is 15 minutes old.
 - The stub rejects a reused idempotency key with a different card or amount (`IdempotencyConflictError`).
 
 ## Shipping (stub)
@@ -236,7 +240,7 @@ Settings live in `config/initializers/auction.rb` (`config.x.*`):
 | `auctions.payment_window_days` | `AUCTIONS_PAYMENT_WINDOW_DAYS` | `7` |
 | `payment_gateway` | | `:stub` |
 | `payments.reconcile_limit` | | `5` |
-| `payments.sweep_after` | | 15 minutes |
+| `payments.sweep_after` | | 15 minutes (also how long before a `pending` attempt counts as interrupted) |
 | `rate_limit_store` | | `Rails.cache` (a memory store in tests) |
 
 Other env vars: `APP_TIME_ZONE` (default `Eastern Time (US & Canada)`; times are stored in UTC),
@@ -254,7 +258,7 @@ Solid Queue runs the jobs (`bin/jobs`, started by `bin/dev`). Queues: `default`,
 | `Listings::CloseJob` | At each listing's end time (scheduled on publish and when the end moves) |
 | `Listings::CloseExpiredJob` | **Recurring, every minute**: closes any active listing past its end (safety net) |
 | `Payments::ReconcileJob` | 1 minute after a payment timeout, then with backoff |
-| `Payments::SweepUnknownJob` | **Recurring, every 10 minutes**: re-checks unknown payments older than 15 minutes |
+| `Payments::SweepUnknownJob` | **Recurring, every 10 minutes**: re-checks unknown payments older than 15 minutes, and reconciles interrupted (still pending) ones |
 | `Shipping::RequestLabelJob` | On "Request shipment" / retry; one at a time per shipment, retries timeouts and temporary errors |
 | `Shipping::ReconcileJob` | **Recurring, every 10 minutes**: re-queues stuck shipments, fails them at the cap |
 

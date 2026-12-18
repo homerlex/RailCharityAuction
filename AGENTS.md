@@ -51,6 +51,8 @@ Local Postgres settings come from env vars (`POSTGRES_HOST/PORT/USER/PASSWORD`, 
 - **Times are stored in UTC.** "Has this ended?" checks use `ends_at`, not only `status` (a listing can be past `ends_at` before the close job runs).
 - **Concurrency:** anything that reads then writes contested state (bids, closing, payment, shipment
   results) uses `with_lock`. Capture any "previous" value you need (e.g. the previous high bidder) inside the lock.
+  `transition_to!` locks and reloads the row itself, so save other changes first or pass them as attributes.
+  When a change spans records, lock in this order: order → shipment → payment/shipment attempts.
 - **Never make an external or gateway call inside a DB transaction or lock.** Pattern:
   lock → check state → record a pending attempt → commit → call out → lock → record the result.
 - **Idempotency is required** for jobs and external calls. Jobs must be safe to run twice (guard on

@@ -52,8 +52,8 @@ module Payments
             return Result.new(:invalid, nil, message)
           end
 
-          @order.status = :payment_pending
-          @order.save!(context: :checkout)
+          @order.save!(context: :checkout) # snapshot the address
+          @order.transition_to!(:payment_pending)
           @order.payment_attempts.create!(
             idempotency_key: "order-#{@order.id}-#{SecureRandom.uuid}", form_token: @form_token,
             source_fingerprint: PaymentAttempt.fingerprint(@source_token), amount_cents: @order.total_cents

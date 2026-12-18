@@ -55,10 +55,13 @@ class Shipment < ApplicationRecord
 
   def mark_in_transit!(at: Time.current) = transition_to!(:in_transit, shipped_at: at)
 
+  # Locks the order first (lock order: order -> shipment) so its status is current: a refunded
+  # order stays refunded, and only a paid one becomes fulfilled.
   def mark_delivered!(at: Time.current)
-    transaction do
+    paid_order = order
+    paid_order.with_lock do
       transition_to!(:delivered, delivered_at: at)
-      order.transition_to!(:fulfilled) if order.paid?
+      paid_order.transition_to!(:fulfilled) if paid_order.paid?
     end
   end
 
@@ -76,11 +79,11 @@ class Shipment < ApplicationRecord
     with_lock do
       raise InvalidTransition, "only failed shipments can be retried" unless failed?
 
+      key = {}
       if rotate_key_for_retry?
-        self.key_generation += 1
-        self.idempotency_key = self.class.key_for(id, key_generation)
+        key = { key_generation: key_generation + 1, idempotency_key: self.class.key_for(id, key_generation + 1) }
       end
-      transition_to!(:requested, requested_at: at, reconcile_count: 0)
+      transition_to!(:requested, requested_at: at, reconcile_count: 0, **key)
     end
   end
 

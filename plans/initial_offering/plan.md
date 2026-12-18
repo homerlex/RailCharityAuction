@@ -17,7 +17,7 @@ removed the system-test job, and it is re-added with the first system test (§12
 | Auth | Rails 8 built-in authentication generator (`bin/rails g authentication`) + `bcrypt`, plus our own sign-up controller | First-party, no Devise dependency, session-based |
 | Roles | `users.role`: `bidder` (default), `admin` | Two roles are enough for v1. No public path can set `admin` |
 | Enums | **String-backed** enums with a DB `CHECK` constraint listing the allowed values | Readable in psql and the API. Cost is negligible |
-| Money | Integer cents columns (`*_cents`) + a small `Money` formatting helper. DB `CHECK` constraints on amounts | No float rounding errors |
+| Money | Integer cents columns (`*_cents`, `bigint`) + a small `Money` formatting helper. DB `CHECK` constraints on amounts | No float rounding errors; no overflow |
 | Pagination | `pagy` gem | Fast, works for both HTML and API |
 | Jobs | Solid Queue (already installed) | Required. Also handles recurring jobs (`config/recurring.yml`) |
 | Images | Active Storage (`image_processing` already in Gemfile) | eBay-style listings need photos |
@@ -31,7 +31,8 @@ New gems: `bcrypt`, `pagy`, `mission_control-jobs`, `faker` (development + test,
 App config (`config/initializers/auction.rb`, `config.x.*`):
 - `shipping.flat_rate_cents`, `shipping.allowed_countries` (default `["US"]`), `shipping.default_parcel` (`weight_grams`, `length_cm`, `width_cm`, `height_cm`)
 - `shipping.auto_request_shipment` (default `false`), `shipping_stub.scenario`, `shipping_stub.latency_ms`
-- `auctions.soft_close_minutes` (default `nil` = off), `auctions.payment_window_days` (default 7)
+- `auctions.soft_close_minutes` (default `nil` = off), `auctions.payment_window_days` (default 7),
+  `auctions.max_bid_cents` (default 100,000,000 = $1,000,000)
 - `payment_gateway` (`:stub`)
 - `rate_limit_store` (`Rails.cache` normally, `ActiveSupport::Cache::MemoryStore.new` in test, because the test env cache is `:null_store`)
 
@@ -188,6 +189,9 @@ index and show, sign-up, sign-in, password reset) declare `allow_unauthenticated
   `remaining_seconds` measured from page load, so a wrong client clock doesn't matter. At zero it hides the bid form and shows "Ended, finalizing".
 - Bid form: amount, pre-filled with the minimum next bid (`current_price + min_increment`, or the
   starting price if there are no bids). A guest sees "Sign in to bid". Admins see no form (they can't bid).
+- A bid above `auctions.max_bid_cents` is rejected (`TooHigh`); listing prices (starting, reserve, increment)
+  are capped at the same value. The cap is config, so it is checked in the model and service; the database
+  side is that money columns are `bigint`, so no allowed amount plus shipping can overflow.
 
 **Live updates.** The shared broadcast carries **only content that looks the same to every viewer**:
 - A Turbo Stream on `[listing]` replaces the price/count panel and the bid history. The panel holds
@@ -258,6 +262,8 @@ Everything here comes from orders and bids, never from `high_bid` alone on a clo
 - When a listing is published (`active`): enqueue `Listings::CloseJob.set(wait_until: ends_at).perform_later(listing.id)`.
 - **Safety net**: a recurring `Listings::CloseExpiredJob` in `config/recurring.yml` runs every minute
   and closes any `active` listing past `ends_at`. This covers lost jobs and changes to `ends_at`.
+  Each listing is closed on its own: one that raises is reported through `Rails.error` and skipped, so it
+  can't stop the rest of the sweep. It stays `active` past `ends_at` and is retried on the next run.
 - The `Listings::Close` service is **idempotent**:
   - Locks the listing. Returns without doing anything unless the listing is `active` and `ends_at <= now`
     (so an early job after a soft-close extension does nothing).
@@ -882,3 +888,8 @@ Phase 5, shipments and scenarios in Phase 6. Each of those phases updates the se
     permanent failure, under the order and shipment locks.
   - **Stub label issuance is atomic per key.** Two overlapping same-key calls could both see "no label" and issue
     different labels; the stub now locks its record for the check and the issue.
+- **Review fixes, RCA-12 (2026-12-18):** monetary limits and close-sweep isolation (§1, §3.3, §4). There was no
+  maximum bid and money columns were 32-bit, so a $21.4M bid was accepted, then its order (bid + shipping)
+  overflowed and the listing never closed; the sweep stopped at that listing. Now bids and listing prices are capped
+  by `auctions.max_bid_cents` (default $1,000,000), money columns are `bigint`, and `CloseExpiredJob` reports and
+  skips a listing that fails to close.

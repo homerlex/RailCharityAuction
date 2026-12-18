@@ -44,7 +44,7 @@ Local Postgres settings come from env vars (`POSTGRES_HOST/PORT/USER/PASSWORD`, 
 ## Architecture conventions
 - **Business logic lives in service objects** under `app/services/<domain>/` (e.g. `Bids::Place`,
   `Listings::Close`, `Payments::Charge`, `Shipping::MarkFailed`). Controllers and jobs stay thin and call services.
-- **Money is integer cents** (`*_cents` columns). Never use floats or decimals for money. Format with the `Money` helper.
+- **Money is integer cents** (`*_cents` columns, `bigint`). Never use floats or decimals for money. Format with the `Money` helper.
 - **Enums are string-backed** and backed by a DB `CHECK` constraint. Put state changes in model
   methods that raise on an invalid transition. Don't call `update(status: ...)` directly.
 - **Rules go in the database as well as the model:** NOT NULL, foreign keys, unique indexes, and CHECK constraints in every migration.

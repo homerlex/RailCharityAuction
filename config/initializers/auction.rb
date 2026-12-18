@@ -15,6 +15,9 @@ Rails.application.configure do
   # nil = soft close (anti-sniping) off. Set to N to extend ends_at to now + N minutes on late bids.
   config.x.auctions.soft_close_minutes = ENV["AUCTIONS_SOFT_CLOSE_MINUTES"].presence&.then { Integer(it) }
   config.x.auctions.payment_window_days = int_env.("AUCTIONS_PAYMENT_WINDOW_DAYS", 7)
+  # Highest bid accepted, and the cap on a listing's starting price, reserve and increment
+  # (default $1,000,000). Stops a typo or troll bid from winning an auction.
+  config.x.auctions.max_bid_cents = int_env.("AUCTIONS_MAX_BID_CENTS", 100_000_000)
 
   config.x.payment_gateway = :stub
   config.x.shipping_processor = :stub

@@ -14,6 +14,30 @@ class ListingsCloseJobsTest < ActiveJob::TestCase
     assert_predicate listings(:lamp).reload, :active?
   end
 
+  test "CloseExpiredJob reports a listing that can't close and still closes the others" do
+    broken = create_listing(ends_at: 1.hour.from_now)
+    place_bid(broken, users(:alice), 1_500)
+    # Corrupt data the order can't hold: amount + shipping overflows even a bigint.
+    broken.high_bid.update_column(:amount_cents, 9_223_372_036_854_775_000)
+    fine = create_listing(ends_at: 1.hour.from_now)
+    place_bid(fine, users(:bob), 1_500)
+
+    reported = []
+    subscriber = Object.new
+    subscriber.define_singleton_method(:report) { |error, **context| reported << [ error, context ] }
+    Rails.error.subscribe(subscriber)
+    travel 2.hours do
+      assert_nothing_raised { Listings::CloseExpiredJob.perform_now }
+    end
+
+    assert_predicate fine.reload, :sold?
+    assert_predicate broken.reload, :active?
+    assert_equal 1, reported.size
+    assert_equal broken.id, reported.first.last[:context][:listing_id]
+  ensure
+    Rails.error.unsubscribe(subscriber) if subscriber
+  end
+
   test "recurring schedule lists the sweepers" do
     schedule = YAML.load_file(Rails.root.join("config/recurring.yml"), aliases: true)
     classes = schedule.fetch("production").values.filter_map { it["class"] }

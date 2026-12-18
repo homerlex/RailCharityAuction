@@ -27,6 +27,7 @@ class Listing < ApplicationRecord
   validates :min_increment_cents, numericality: { only_integer: true, greater_than: 0 }
   validates :reserve_price_cents, numericality: { only_integer: true, greater_than_or_equal_to: :starting_price_cents },
                                   allow_nil: true, if: -> { starting_price_cents.to_i.positive? }
+  validate :prices_within_max_bid
   validates :ends_at, presence: true
   validate :ends_at_in_future, if: -> { (draft? || active?) && will_save_change_to_ends_at? }
   validate :locked_fields_unchanged, on: :update
@@ -67,6 +68,8 @@ class Listing < ApplicationRecord
   def has_bids? = bids_count.positive?
 
   def remaining_seconds(now = Time.current) = [ (ends_at - now).ceil, 0 ].max
+
+  def self.max_bid_cents = Rails.configuration.x.auctions.max_bid_cents
 
   def minimum_next_bid_cents
     high_bid_id ? current_price_cents + min_increment_cents : starting_price_cents
@@ -121,6 +124,16 @@ class Listing < ApplicationRecord
           errors.add(:photos, "must be JPEG, PNG or WebP (#{photo.blob.filename} is not)")
         end
         errors.add(:photos, "must each be 10 MB or smaller (#{photo.blob.filename} is not)") if photo.blob.byte_size > MAX_PHOTO_SIZE
+      end
+    end
+
+    # No price on a listing may be more than the highest bid allowed (it could never be met).
+    def prices_within_max_bid
+      max = self.class.max_bid_cents
+      %w[starting_price_cents min_increment_cents reserve_price_cents].each do |field|
+        if self[field].to_i > max
+          errors.add(field.delete_suffix("_cents"), "can't be more than #{Money.format(max)}")
+        end
       end
     end
 end

@@ -3,7 +3,8 @@
   <%= form.label :amount, "Your bid (USD)" %>
   <div class="bid-row">
     <%= form.number_field :amount, value: format("%.2f", listing.minimum_next_bid_cents / 100r), step: "0.01",
-                          min: format("%.2f", listing.minimum_next_bid_cents / 100r), required: true,
+                          min: format("%.2f", listing.minimum_next_bid_cents / 100r),
+                          max: format("%.2f", Listing.max_bid_cents / 100r), required: true,
                           data: { bid_status_target: "input" }, inputmode: "decimal" %>
     <%= form.submit "Place bid", class: "button" %>
   </div>

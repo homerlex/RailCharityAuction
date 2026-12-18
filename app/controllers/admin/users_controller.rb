@@ -13,21 +13,19 @@ module Admin
       @orders = @user.orders.includes(:listing, :shipment).order(created_at: :desc)
     end
 
-    # The only place `role` can change through the web.
+    # The only place `role` can change through the web (rules in Admin::Roles).
     def promote
-      @user.update!(role: :admin)
+      Admin::Roles.promote(@user, by: Current.user)
       redirect_to admin_user_path(@user), notice: "#{@user.name} is now an admin."
+    rescue Admin::Roles::Error => e
+      redirect_to admin_user_path(@user), alert: e.message
     end
 
     def demote
-      if @user == Current.user
-        redirect_to admin_user_path(@user), alert: "You can't demote yourself."
-      elsif User.admin.count <= 1
-        redirect_to admin_user_path(@user), alert: "You can't demote the last admin."
-      else
-        @user.update!(role: :bidder)
-        redirect_to admin_user_path(@user), notice: "#{@user.name} is now a bidder."
-      end
+      Admin::Roles.demote(@user, by: Current.user)
+      redirect_to admin_user_path(@user), notice: "#{@user.name} is now a bidder."
+    rescue Admin::Roles::Error => e
+      redirect_to admin_user_path(@user), alert: e.message
     end
 
     private

@@ -277,6 +277,8 @@ Everything here comes from orders and bids, never from `high_bid` alone on a clo
   - Active **with bids**: `starting_price_cents`, `min_increment_cents` and `reserve_price_cents` are
     locked, and `ends_at` can only move later. Title, description, category and photos stay editable.
     A changed `ends_at` enqueues a new `CloseJob`.
+  - `Listings::Update` checks these rules, and that the listing is still `draft`/`active`, under the listing lock:
+    a listing that closed or was cancelled after the edit page loaded is refused with the admin's input kept.
 - **Cancelling:** only `draft` or `active` listings can be cancelled, and bidders are notified.
   A `sold` listing is never cancelled. Its order is handled instead: cancel it if unpaid, or mark it refunded if paid (§7).
 
@@ -462,6 +464,8 @@ A recurring `Shipping::ReconcileJob` (every 10 minutes) looks only at shipment r
   minutes, so a shipment still retrying normally is never picked up.
 - Re-enqueues `RequestLabelJob` and increments `reconcile_count`. This is safe because of idempotency.
 - **Cap:** at `reconcile_count >= 3` the shipment is marked `failed` (`last_error: "stuck, reconcile limit reached"`) and admins are alerted, so a job that keeps failing isn't re-enqueued forever.
+- Each shipment is locked and checked again (`Shipment#stuck?`) before the count changes or it is failed: its
+  label job may have finished between the query and that point.
 
 ---
 
@@ -489,7 +493,9 @@ A recurring `Shipping::ReconcileJob` (every 10 minutes) looks only at shipment r
   each attempt), a "Request shipment" button, a "Retry" button on failed shipments (key rules from §6.5),
   address editing (only while `pending`, or `failed` after a permanent failure: §6.5), status transitions (in transit, delivered),
   and the scenario dropdown (non-production).
-- **Users**: list and search, view a user's bids and orders. Promote or demote admin (cannot demote yourself or the last admin).
+- **Users**: list and search, view a user's bids and orders. Promote or demote admin (cannot demote yourself or the last admin). `Admin::Roles` locks all admin rows
+  in id order for each change and rechecks, against the current admins, that the acting user is still an admin and
+  that one admin remains, so two admins demoting each other at once can't leave the site with none.
 - **API tokens**: create (the plain token is shown once), list, and revoke.
 - **Jobs**: Mission Control – Jobs mounted at `/admin/jobs`, to inspect the Solid Queue queues, failed
   jobs, and retries. It is protected by our admin check through
@@ -893,3 +899,7 @@ Phase 5, shipments and scenarios in Phase 6. Each of those phases updates the se
   overflowed and the listing never closed; the sweep stopped at that listing. Now bids and listing prices are capped
   by `auctions.max_bid_cents` (default $1,000,000), money columns are `bigint`, and `CloseExpiredJob` reports and
   skips a listing that fails to close.
+- **Review fixes, RCA-13 (2026-12-18):** admin concurrency and listing/shipment rechecks (§4, §6.6, §7). Promote and
+  demote moved into `Admin::Roles`, which serializes role changes on the admin rows and rechecks the actor; before,
+  two admins could demote each other concurrently and leave no admin. `Listings::Update` checks that the listing is
+  still editable under its lock, and `Shipping::ReconcileJob` locks and rechecks each shipment before acting.

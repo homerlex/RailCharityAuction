@@ -30,6 +30,8 @@ class Shipment < ApplicationRecord
   before_validation { self.simulate_scenario = simulate_scenario.presence }
   after_create :assign_idempotency_key
 
+  # Paid but no label yet (shown as "awaiting shipment").
+  scope :awaiting_label, -> { where(status: %w[pending requested]) }
   scope :stuck, ->(cutoff = Rails.configuration.x.shipping.stuck_after.ago) {
     requested.where("COALESCE(shipments.last_attempted_at, shipments.requested_at) < ?", cutoff)
   }

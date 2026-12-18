@@ -916,3 +916,7 @@ Phase 5, shipments and scenarios in Phase 6. Each of those phases updates the se
   enqueue jobs moved to services: `Shipping::Deliver` (was `Shipment#mark_delivered!`, plus the controller's
   delivered email), `Shipping::UpdateAddress` (was `Shipment#update_address!`), and the retry with key rotation in
   `Shipping::Request.retry` (was `Shipment#retry!`). No behaviour change.
+- **Review refactor, RCA-14 part 3 (2026-12-18):** the admin dashboard and `GET /api/v1/admin/stats` share one
+  `Reports::Stats` object instead of each writing its own queries; `Order.needing_payment_attention` and
+  `Shipment.awaiting_label` name the rules that were spelled out inline (`Order#needs_payment_attention?` now uses the
+  scope). The API's fields and values are unchanged.

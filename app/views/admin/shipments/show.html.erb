@@ -24,6 +24,8 @@
       <%= @shipment.rotate_key_for_retry? ? "The address was edited, so Retry uses a new key (generation #{@shipment.key_generation + 1})." : "Fix the address below, then Retry with a new key." %>
     <% else %>
       Retry keeps the same key, so a label made by a lost response is recovered rather than duplicated.
+      The address can't be changed until the provider has rejected it (a permanent failure), because it may
+      already hold a label for this address.
     <% end %>
   </div>
 <% end %>

@@ -197,8 +197,26 @@ class ShippingRequestLabelJobTest < ActiveJob::TestCase
     assert_predicate shipment.order.reload, :refunded?
     assert_equal %w[success], outcomes(shipment)
     assert_delivered(/label created after cancellation/, to: users(:admin).email_address)
-    assert_not ActionMailer::Base.deliveries.any? { |m| m.subject.match?(/ready to ship/) }, "the winner isn't told it ships"
+    title = shipment.order.listing.title
+    assert_not ActionMailer::Base.deliveries.any? { |m| m.subject == "Your item is ready to ship: #{title}" },
+               "the winner isn't told it ships"
   ensure
     Rails.configuration.x.shipping_processor = previous
+  end
+
+  test "retries ran out on timeouts: the address stays locked and a same-key retry recovers the label" do
+    shipment = create_requested_shipment(scenario: "timeout")
+    run_job(shipment)
+    assert_predicate shipment, :failed?
+    assert_predicate shipment, :last_error_timeout?
+    assert_raises(StateMachine::InvalidTransition) { shipment.update_address!(ship_line1: "99 Corrected Rd") }
+
+    shipment.update!(simulate_scenario: "success")
+    Shipping::Request.retry(shipment)
+    run_job(shipment)
+    assert_predicate shipment, :label_created?
+    assert_equal 1, shipment.key_generation
+    assert_equal remote(shipment).sole.tracking_number, shipment.tracking_number
+    assert_not_includes outcomes(shipment), "idempotency_conflict"
   end
 end

@@ -13,34 +13,47 @@ module Shipping
 
       fingerprint = Digest::SHA256.hexdigest(JSON.generate([ address.to_h.stringify_keys.sort, parcel.to_h.stringify_keys.sort ]))
       record = find_or_create_record(idempotency_key, fingerprint)
-      if record.request_fingerprint != fingerprint
-        raise IdempotencyConflictError, "idempotency_conflict: key #{idempotency_key} was already used with a different payload"
-      end
+      error = settle_call(record, fingerprint, scenario, idempotency_key)
+      raise error if error
 
-      record.increment!(:call_count)
-      # Same key + same payload always gets the label made earlier (idempotent replay).
-      return result(record, duplicate: scenario == "duplicate") if record.tracking_number.present?
-
-      case scenario
-      when "timeout"
-        raise TimeoutError, "shipping provider timed out"
-      when "permanent_failure"
-        raise PermanentError, "invalid_address: the provider rejected the address"
-      when "timeout_after_commit"
-        issue_label!(record)
-        raise TimeoutError, "shipping provider timed out after creating the label (response lost)"
-      when /\Aflaky:(\d+)\z/
-        limit = Regexp.last_match(1).to_i
-        raise TransientError, "provider unavailable (call #{record.call_count} of #{limit} failing)" if record.call_count <= limit
-      when "slow"
-        sleep(Rails.configuration.x.shipping_stub.slow_ms.to_i / 1000.0)
-      end
-
-      issue_label!(record)
       result(record, duplicate: scenario == "duplicate")
     end
 
     private
+      # The "remote" side of one call, atomic per key: the record is locked, so two overlapping calls
+      # with the same key can't both see "no label yet" and issue two labels; the second waits and
+      # replays the first one's label. Returns the error to raise, raised after the lock is released
+      # so the call count and any label stay recorded.
+      def settle_call(record, fingerprint, scenario, idempotency_key)
+        record.with_lock do
+          if record.request_fingerprint != fingerprint
+            next IdempotencyConflictError.new("idempotency_conflict: key #{idempotency_key} was already used with a different payload")
+          end
+
+          record.increment!(:call_count)
+          # Same key + same payload always gets the label made earlier (idempotent replay).
+          next if record.tracking_number.present?
+
+          case scenario
+          when "timeout"
+            next TimeoutError.new("shipping provider timed out")
+          when "permanent_failure"
+            next PermanentError.new("invalid_address: the provider rejected the address")
+          when "timeout_after_commit"
+            issue_label!(record)
+            next TimeoutError.new("shipping provider timed out after creating the label (response lost)")
+          when /\Aflaky:(\d+)\z/
+            limit = Regexp.last_match(1).to_i
+            next TransientError.new("provider unavailable (call #{record.call_count} of #{limit} failing)") if record.call_count <= limit
+          when "slow"
+            sleep(Rails.configuration.x.shipping_stub.slow_ms.to_i / 1000.0)
+          end
+
+          issue_label!(record)
+          nil
+        end
+      end
+
       def find_or_create_record(key, fingerprint)
         StubShippingRecord.find_or_create_by!(idempotency_key: key) { |r| r.request_fingerprint = fingerprint }
       rescue ActiveRecord::RecordNotUnique

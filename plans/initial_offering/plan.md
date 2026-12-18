@@ -369,6 +369,9 @@ end
 - The same key with a **different payload** (e.g. an edited address) raises
   `IdempotencyConflictError`, as real providers do. This is why the key changes after an address
   edit (§6.5).
+- Calls with the same key are atomic: the record is locked while the call checks for a label and issues
+  one, so two overlapping calls get the same label (the second waits and replays it). Errors the scenario
+  simulates are raised after the lock is released, so the call count and any label stay recorded.
 
 ### 6.3 Simulation scenarios
 Chosen per shipment (back office dropdown, hidden in production) or globally through
@@ -438,6 +441,12 @@ Admins can retry a `failed` shipment (it moves back to `requested` and is enqueu
 - **Last failure was permanent (e.g. invalid address) and the admin edited the address:** **new key**
   (`key_generation += 1` → `shipment-<id>-g2`). A permanent rejection means no remote record exists,
   so a fresh key is safe, and the old key with a new payload would conflict anyway.
+- **When the address can be edited:** only while `pending` (never sent) or after a **permanent** failure,
+  the only case where the key rotates. After a timeout, temporary error or stuck request the provider may
+  already hold a label for the old address under the current key, so the retry must resend the same
+  payload; editing would cause an `idempotency_conflict` on that key. If the same-key retry ends in a
+  permanent failure, the address can then be fixed and retried with a new key. Edits lock the order, then
+  the shipment, and check this against the current status.
 - **Permanent failure, address not edited:** retry is allowed with the same key, and the stub fails again the same way.
 
 ### 6.6 Stuck-shipment sweeper
@@ -472,7 +481,7 @@ A recurring `Shipping::ReconcileJob` (every 10 minutes) looks only at shipment r
     (`timeout_after_commit`) after a refund isn't detected: the processor has no lookup in v1.
 - **Shipments**: list filtered by status. Detail page has an attempt timeline (with the key used for
   each attempt), a "Request shipment" button, a "Retry" button on failed shipments (key rules from §6.5),
-  address editing (only while `pending` or `failed`), status transitions (in transit, delivered),
+  address editing (only while `pending`, or `failed` after a permanent failure: §6.5), status transitions (in transit, delivered),
   and the scenario dropdown (non-production).
 - **Users**: list and search, view a user's bids and orders. Promote or demote admin (cannot demote yourself or the last admin).
 - **API tokens**: create (the plain token is shown once), list, and revoke.
@@ -866,3 +875,10 @@ Phase 5, shipments and scenarios in Phase 6. Each of those phases updates the se
   checks the shipment's current state. The label job checks the state under the shipment lock before calling, and a
   label that comes back after a refund is kept on the cancelled shipment, flagged on its page, and emailed to admins
   (`AdminMailer#label_after_cancellation`) to void with the carrier.
+- **Review fixes, RCA-11 (2026-12-18):** shipping retry and idempotency (§6.2, §6.5, §7).
+  - **Address edits only when the key will rotate.** §7 allowed editing on any `failed` shipment, but §6.5 rotates
+    the key only after a permanent failure, so an edit after a timeout sent a new address under the old key, got an
+    `idempotency_conflict`, and the shipment stayed failed. Editing is now allowed only while `pending` or after a
+    permanent failure, under the order and shipment locks.
+  - **Stub label issuance is atomic per key.** Two overlapping same-key calls could both see "no label" and issue
+    different labels; the stub now locks its record for the check and the issue.

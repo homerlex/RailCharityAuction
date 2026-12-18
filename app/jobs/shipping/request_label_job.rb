@@ -22,8 +22,12 @@ module Shipping
       attempt = shipment.record_attempt!
       return unless attempt
 
-      result = processor.create_shipment(idempotency_key: attempt.idempotency_key, address: shipment.address,
-                                         parcel: shipment.parcel, scenario: shipment.effective_scenario)
+      # Always the payload saved for this key, never a rebuilt one: an address or parcel change can't
+      # reach the provider under a key that already carried a different request.
+      payload = shipment.request_payload
+      result = processor.create_shipment(idempotency_key: attempt.idempotency_key,
+                                         address: payload["address"].symbolize_keys,
+                                         parcel: payload["parcel"].symbolize_keys, scenario: shipment.effective_scenario)
       recorded = record_label(shipment, result)
       attempt.finish!(result.duplicate ? :duplicate : :success, result)
       case recorded

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_18_190000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_18_200000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -203,6 +203,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_190000) do
     t.string "simulate_scenario"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.jsonb "request_payload"
     t.index ["idempotency_key"], name: "index_shipments_on_idempotency_key", unique: true
     t.index ["order_id"], name: "index_shipments_on_order_id", unique: true
     t.index ["status"], name: "index_shipments_on_status"

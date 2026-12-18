@@ -5,6 +5,11 @@
   <div class="actions">
     <%= button_to "Request shipment", request_label_admin_shipment_path(@shipment), class: "button", form_class: "inline-form" if @shipment.pending? %>
     <%= button_to "Retry", retry_admin_shipment_path(@shipment), class: "button", form_class: "inline-form" if @shipment.failed? %>
+    <% if @shipment.idempotency_conflict? && !@shipment.rotate_key_for_retry? %>
+      <%= button_to "Retry with a new key", retry_with_new_key_admin_shipment_path(@shipment), class: "button button-danger",
+                    form_class: "inline-form",
+                    data: { turbo_confirm: "Have you checked with the carrier that no label exists for the earlier request under #{@shipment.idempotency_key}? A new key may create a second label." } %>
+    <% end %>
     <%= button_to "Mark in transit", advance_admin_shipment_path(@shipment, to: "in_transit"), class: "button", form_class: "inline-form" if @shipment.label_created? %>
     <%= button_to "Mark delivered", advance_admin_shipment_path(@shipment, to: "delivered"), class: "button", form_class: "inline-form" if @shipment.in_transit? %>
   </div>
@@ -20,7 +25,11 @@
 <% if @shipment.failed? %>
   <div class="flash flash-alert">
     Failed (<%= @shipment.last_error_kind %>): <%= @shipment.last_error %>.
-    <% if @shipment.last_error_permanent? %>
+    <% if @shipment.idempotency_conflict? && !@shipment.rotate_key_for_retry? %>
+      The provider already has a different request under key <code><%= @shipment.idempotency_key %></code>,
+      which may have created a label. Check with the carrier for an existing label first. Then either edit the
+      address, or use <strong>Retry with a new key</strong>. Plain Retry resends the same request and conflicts again.
+    <% elsif @shipment.last_error_permanent? %>
       <%= @shipment.rotate_key_for_retry? ? "The address was edited, so Retry uses a new key (generation #{@shipment.key_generation + 1})." : "Fix the address below, then Retry with a new key." %>
     <% else %>
       Retry keeps the same key, so a label made by a lost response is recovered rather than duplicated.

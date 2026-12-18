@@ -36,6 +36,19 @@ class ShipmentTest < ActiveSupport::TestCase
     assert @shipment.last_attempted_at
   end
 
+  test "record_attempt! saves the request payload the first time the key is used, then keeps it" do
+    @shipment.request!
+    assert_nil @shipment.request_payload
+    @shipment.record_attempt!
+    payload = @shipment.reload.request_payload
+    assert_equal @shipment.order.ship_line1, payload.dig("address", "line1")
+    assert_equal Rails.configuration.x.shipping.default_parcel.stringify_keys, payload["parcel"]
+
+    @shipment.order.update_columns(ship_line1: "Changed behind its back")
+    with_config(:shipping, :default_parcel, { weight_grams: 9 }) { @shipment.record_attempt! }
+    assert_equal payload, @shipment.reload.request_payload
+  end
+
   test "record_attempt! logs nothing unless the shipment is requested without a label" do
     assert_nil @shipment.record_attempt!
     @shipment.request!

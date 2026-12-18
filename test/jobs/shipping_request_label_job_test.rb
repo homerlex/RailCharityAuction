@@ -142,20 +142,61 @@ class ShippingRequestLabelJobTest < ActiveJob::TestCase
     assert_equal %w[permanent_error success], outcomes(shipment)
     assert_equal %W[shipment-#{shipment.id}-g1 shipment-#{shipment.id}-g2], shipment.attempts.map(&:idempotency_key)
     assert_equal 2, StubShippingRecord.where("idempotency_key LIKE ?", "shipment-#{shipment.id}-%").count
+    assert_equal "99 Corrected Rd", shipment.request_payload.dig("address", "line1"), "the new key carries the new address"
   end
 
-  test "using the old key with the new address is an idempotency conflict" do
-    shipment = create_requested_shipment(scenario: "permanent_failure")
-    run_job(shipment)
-    Shipping::UpdateAddress.call(shipment, ship_line1: "99 Corrected Rd")
-    # Force the old key (as if the key had not rotated).
-    shipment.update_columns(address_updated_at: 1.day.ago)
-    shipment.update!(simulate_scenario: "success")
-    Shipping::Request.retry(shipment)
-    assert_equal 1, shipment.reload.key_generation
+  # A request with a different payload already sits at the provider under this shipment's key.
+  def plant_conflicting_remote_record(shipment)
+    StubShippingRecord.create!(idempotency_key: shipment.idempotency_key, request_fingerprint: "an earlier, different request")
+  end
+
+  test "an idempotency conflict needs an admin: plain retry conflicts again, a new key succeeds" do
+    shipment = create_requested_shipment(scenario: "success")
+    plant_conflicting_remote_record(shipment)
     run_job(shipment)
     assert_predicate shipment, :failed?
-    assert_equal %w[permanent_error idempotency_conflict], outcomes(shipment)
+    assert_predicate shipment, :idempotency_conflict?
+    assert_not shipment.rotate_key_for_retry?
+
+    Shipping::Request.retry(shipment)
+    run_job(shipment)
+    assert_equal %w[idempotency_conflict idempotency_conflict], outcomes(shipment)
+    assert_equal 1, shipment.key_generation
+
+    Shipping::Request.retry(shipment, new_key: true)
+    assert_equal 2, shipment.reload.key_generation
+    assert_nil shipment.request_payload
+    run_job(shipment)
+    assert_predicate shipment, :label_created?
+    assert_equal %W[shipment-#{shipment.id}-g1 shipment-#{shipment.id}-g1 shipment-#{shipment.id}-g2],
+                 shipment.attempts.map(&:idempotency_key)
+  end
+
+  test "a new key is refused unless the last failure was an idempotency conflict" do
+    shipment = create_requested_shipment(scenario: "permanent_failure")
+    run_job(shipment)
+    assert_predicate shipment, :failed?
+    assert_not shipment.idempotency_conflict?
+    assert_raises(StateMachine::InvalidTransition) { Shipping::Request.retry(shipment, new_key: true) }
+    assert_equal 1, shipment.reload.key_generation
+  end
+
+  test "a parcel setting changed between retries doesn't reach the provider under the old key" do
+    shipment = create_requested_shipment(scenario: "timeout")
+    run_job(shipment)
+    assert_predicate shipment, :failed?
+    original_parcel = shipment.request_payload["parcel"]
+
+    bigger = Rails.configuration.x.shipping.default_parcel.merge(weight_grams: 5_000)
+    with_config(:shipping, :default_parcel, bigger) do
+      shipment.update!(simulate_scenario: "success")
+      Shipping::Request.retry(shipment)
+      run_job(shipment)
+    end
+    assert_predicate shipment, :label_created?
+    assert_not_includes outcomes(shipment), "idempotency_conflict"
+    assert_equal original_parcel, shipment.request_payload["parcel"]
+    assert_equal 1, remote(shipment).count
   end
 
   test "permanent failure retried without an address edit keeps the key and fails again" do

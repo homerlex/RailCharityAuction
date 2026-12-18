@@ -25,6 +25,14 @@ module Admin
       redirect_to admin_shipment_path(@shipment), alert: e.message
     end
 
+    # Only after an idempotency conflict, as an explicit admin decision (plan §6.5).
+    def retry_with_new_key
+      Shipping::Request.retry(@shipment, new_key: true)
+      redirect_to admin_shipment_path(@shipment), notice: "Retry queued with a new key (#{@shipment.idempotency_key})."
+    rescue StateMachine::InvalidTransition => e
+      redirect_to admin_shipment_path(@shipment), alert: e.message
+    end
+
     def advance
       case params[:to]
       when "in_transit" then @shipment.mark_in_transit!

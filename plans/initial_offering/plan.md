@@ -195,10 +195,15 @@ index and show, sign-up, sign-in, password reset) declare `allow_unauthenticated
 
 **Live updates.** The shared broadcast carries **only content that looks the same to every viewer**:
 - A Turbo Stream on `[listing]` replaces the price/count panel and the bid history. The panel holds
-  data attributes `data-high-bidder-id`, `data-min-next-bid-cents`, `data-ends-at`.
+  data attributes `data-high-bidder-id`, `data-min-next-bid-cents`, `data-ends-at`, `data-reserve-met`,
+  `data-status` and `data-biddable`.
 - The **personal banner** ("You're the high bidder" / "You've been outbid") is computed in the browser
   by a `bid-status` Stimulus controller. It compares `data-high-bidder-id` with the current user's
   id, which sits in a `<meta>` tag. No per-user stream is needed.
+- Once bidding is over (the panel is not biddable, or the countdown reached zero) the banner reports the
+  outcome from `data-status` and never asks for a bid: won / didn't win (`sold`), no winner or reserve not met
+  (`unsold`), cancelled (`cancelled`, seen only by viewers already on the page), or "ended, being finalized"
+  while the listing is still `active` past `ends_at`.
 - **The broadcast never replaces the bid form.** The Stimulus controller updates only the input's
   `min` and its hint text, so whatever the user is typing is kept. If the typed amount is now too low,
   the server rejects it with a clear message.
@@ -903,3 +908,6 @@ Phase 5, shipments and scenarios in Phase 6. Each of those phases updates the se
   demote moved into `Admin::Roles`, which serializes role changes on the admin rows and rechecks the actor; before,
   two admins could demote each other concurrently and leave no admin. `Listings::Update` checks that the listing is
   still editable under its lock, and `Shipping::ReconcileJob` locks and rechecks each shipment before acting.
+- **Review fixes, RCA-14 part 1 (2026-12-18):** the personal banner knew only about live auctions, so after the
+  countdown, a close or a cancel the high bidder under a reserve was still told to raise their bid. The panel now
+  carries `data-status`, and the banner reports the outcome once bidding is over (§3.3).

@@ -85,6 +85,55 @@ class SignUpAndBidTest < ApplicationSystemTestCase
     end
   end
 
+  test "when the auction ends, the high bidder under the reserve is no longer asked to raise their bid" do
+    listing = create_listing(ends_at: 10.seconds.from_now, starting_price_cents: 1_000, reserve_price_cents: 5_000)
+    place_bid(listing, users(:alice), 1_500)
+    sign_in(users(:alice))
+    visit listing_path(listing)
+    assert_selector ".bid-banner-reserve", text: "Raise your bid"
+
+    using_wait_time(15) do
+      assert_selector ".bid-banner-ended", text: "The auction has ended without meeting the reserve."
+    end
+    assert_no_text "Raise your bid"
+    assert_no_selector "form.bid-form"
+
+    # The browser's countdown can reach zero up to a second before ends_at; close as of just after it.
+    travel_to(listing.ends_at + 1.second) { Listings::Close.call(listing) } # broadcasts the closed panel
+    assert_selector ".bid-banner-ended", text: "ended without meeting the reserve, so there is no winner"
+    assert_no_text "Raise your bid"
+  end
+
+  test "after a sale the winner and the other bidders see the outcome" do
+    listing = create_listing(ends_at: 1.hour.from_now)
+    place_bid(listing, users(:bob), 1_000)
+    place_bid(listing, users(:alice), 1_200)
+    travel_to(listing.ends_at + 1.second) { Listings::Close.call(listing) }
+
+    sign_in(users(:alice))
+    visit listing_path(listing)
+    assert_selector ".bid-banner-winning", text: "You won this auction!"
+    click_on "Sign out"
+
+    sign_in(users(:bob))
+    visit listing_path(listing)
+    assert_selector ".bid-banner-outbid", text: "This auction has ended. You didn't win."
+  end
+
+  test "a bidder watching an auction that gets cancelled is told so" do
+    # Bidders can't open a cancelled listing, so this reaches only people already on the page.
+    listing = create_listing(ends_at: 1.hour.from_now)
+    place_bid(listing, users(:alice), 1_000)
+    sign_in(users(:alice))
+    visit listing_path(listing)
+    assert_selector ".bid-banner-winning", text: "You're the high bidder"
+
+    Listings::Cancel.call(listing) # broadcasts the cancelled panel
+    assert_selector ".bid-banner-ended", text: "This auction was cancelled."
+    assert_no_text "You're the high bidder"
+    assert_no_selector "form.bid-form"
+  end
+
   test "guests are asked to sign in to bid" do
     visit listing_path(listings(:lamp))
     click_on "Sign in to bid"

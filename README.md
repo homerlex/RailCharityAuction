@@ -111,6 +111,9 @@ The script refuses to run in production.
     masked (`J***e`). Your own "You're the high bidder" / "You've been outbid" banner is worked out in your
     browser. Your typed bid is never wiped by a live update.
   - The countdown is anchored to the server's clock. At zero the bid form disappears.
+  - Once bidding is over, the banner reports the outcome instead: "You won this auction!", "You didn't win",
+    "ended without meeting the reserve", or "This auction was cancelled" (for anyone who bid and still has
+    the page open; bidders can't open a cancelled listing). It never asks for another bid after the end.
   - **Reserve price** (optional, hidden): the item page shows "Reserve met / not met", never the amount.
     If the reserve isn't met when the auction ends, the listing closes unsold and nobody wins.
   - **Soft close** (anti-sniping) is off by default. With `AUCTIONS_SOFT_CLOSE_MINUTES=N`, a bid in the last

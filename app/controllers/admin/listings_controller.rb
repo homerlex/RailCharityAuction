@@ -32,7 +32,7 @@ module Admin
     end
 
     def update
-      return redirect_to admin_listing_path(@listing), alert: "Closed or cancelled listings can't be edited." unless @listing.editable?
+      return redirect_to admin_listing_path(@listing), alert: Listings::Update::NOT_EDITABLE unless @listing.editable?
 
       if Listings::Update.call(@listing, listing_params_with_photo_changes)
         redirect_to admin_listing_path(@listing), notice: "Listing updated."

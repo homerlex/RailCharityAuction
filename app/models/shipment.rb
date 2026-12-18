@@ -31,6 +31,11 @@ class Shipment < ApplicationRecord
     requested.where("COALESCE(shipments.last_attempted_at, shipments.requested_at) < ?", cutoff)
   }
 
+  # Same test as the `stuck` scope, on this row's current values.
+  def stuck?(cutoff = Rails.configuration.x.shipping.stuck_after.ago)
+    requested? && (last_attempted_at || requested_at) < cutoff
+  end
+
   def self.key_for(id, generation) = "shipment-#{id}-g#{generation}"
 
   def address = order.processor_address

@@ -34,4 +34,20 @@ class ShippingReconcileJobTest < ActiveJob::TestCase
     assert_not Shipping::MarkFailed.call(shipment.id, "x", kind: :permanent)
     assert_nil Shipping::MarkFailed.call(-1, "x", kind: :permanent)
   end
+
+  test "a shipment whose label arrived after the query is left alone" do
+    shipment = create_requested_shipment
+    shipment.update_columns(requested_at: 45.minutes.ago, reconcile_count: 3)
+    cutoff = 30.minutes.ago
+    stale = Shipment.stuck(cutoff).find(shipment.id) # what the sweep's query loaded
+    Shipment.find(shipment.id).label_created!(tracking_number: "LATE-OK", carrier: "UPS")
+
+    clear_enqueued_jobs
+    assert_no_enqueued_jobs do
+      Shipping::ReconcileJob.new.send(:reconcile, stale, cutoff)
+    end
+    shipment.reload
+    assert_predicate shipment, :label_created?
+    assert_equal 3, shipment.reconcile_count
+  end
 end

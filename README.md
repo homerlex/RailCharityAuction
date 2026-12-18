@@ -64,7 +64,8 @@ echo "$ADMIN_PASSWORD" | bin/create_admin --name "Jane Doe" --email jane@example
 - If the email already exists, that user is promoted to admin (no duplicate is created).
 - Missing or invalid arguments print usage and exit non-zero.
 - The admin role can never be set through sign-up or any bidder-facing form. Admins can promote and
-  demote other users in the back office (not themselves).
+  demote other users in the back office (not themselves, and never the last admin; role changes run one at a
+  time, so two admins can't demote each other at the same moment).
 
 ## Demo data
 

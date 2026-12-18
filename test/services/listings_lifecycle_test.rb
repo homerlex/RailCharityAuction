@@ -39,4 +39,18 @@ class ListingsLifecycleTest < ActiveSupport::TestCase
     assert_no_enqueued_jobs(only: Listings::CloseJob) { Listings::Update.call(listing, title: "Renamed") }
     assert_not Listings::Update.call(listing, title: "")
   end
+
+  test "update refuses a listing that closed after the edit page loaded it" do
+    listing = create_listing(ends_at: 1.hour.from_now)
+    stale = Listing.find(listing.id) # loaded while still active
+    travel 2.hours do
+      Listings::Close.call(listing)
+      assert_not Listings::Update.call(stale, title: "Too late")
+    end
+    assert_includes stale.errors[:base], Listings::Update::NOT_EDITABLE
+    assert_equal "Too late", stale.title, "the admin's input stays on the form"
+    listing.reload
+    assert_predicate listing, :unsold?
+    assert_not_equal "Too late", listing.title
+  end
 end

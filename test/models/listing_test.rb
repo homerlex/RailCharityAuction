@@ -19,6 +19,19 @@ class ListingTest < ActiveSupport::TestCase
     end
   end
 
+  test "prices can't be more than the maximum bid" do
+    max = Listing.max_bid_cents
+    listing = Listing.new(starting_price_cents: max + 1, min_increment_cents: max + 1, reserve_price_cents: max + 1)
+    assert_not listing.valid?
+    %i[starting_price min_increment reserve_price].each do |field|
+      assert_includes listing.errors[field], "can't be more than #{Money.format(max)}", field
+    end
+
+    listing.assign_attributes(starting_price_cents: max, min_increment_cents: 100, reserve_price_cents: max)
+    listing.valid?
+    %i[starting_price min_increment reserve_price].each { |field| assert_empty listing.errors[field], field }
+  end
+
   test "reserve must be at least the starting price" do
     listing = create_listing
     listing.reserve_price_cents = 500

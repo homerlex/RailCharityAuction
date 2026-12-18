@@ -102,6 +102,8 @@ The script refuses to run in production.
   descriptions, and sort by ending soonest, newest or price.
 - **Bidding** (signed-in bidders only; admins can't bid):
   - The first bid must be at least the starting price; after that, at least current price + minimum increment.
+  - No bid may be more than the maximum bid (`auctions.max_bid_cents`, default $1,000,000). A listing's
+    starting price, reserve and increment can't exceed it either.
   - You can't outbid yourself, except while the reserve isn't met: then the high bidder may raise their own
     bid to try to meet it. Bids are limited to 10 per minute per user.
   - The price, bid count and bid history update live for everyone viewing the item. Bidder names are
@@ -244,6 +246,7 @@ Settings live in `config/initializers/auction.rb` (`config.x.*`):
 | `shipping_processor` | | `:stub` |
 | `auctions.soft_close_minutes` | `AUCTIONS_SOFT_CLOSE_MINUTES` | unset (off) |
 | `auctions.payment_window_days` | `AUCTIONS_PAYMENT_WINDOW_DAYS` | `7` |
+| `auctions.max_bid_cents` | `AUCTIONS_MAX_BID_CENTS` | `100000000` ($1,000,000) |
 | `payment_gateway` | | `:stub` |
 | `payments.reconcile_limit` | | `5` |
 | `payments.sweep_after` | | 15 minutes (also how long before a `pending` attempt counts as interrupted) |
@@ -262,7 +265,7 @@ Solid Queue runs the jobs (`bin/jobs`, started by `bin/dev`). Queues: `default`,
 | Job | When |
 |---|---|
 | `Listings::CloseJob` | At each listing's end time (scheduled on publish and when the end moves) |
-| `Listings::CloseExpiredJob` | **Recurring, every minute**: closes any active listing past its end (safety net) |
+| `Listings::CloseExpiredJob` | **Recurring, every minute**: closes any active listing past its end (safety net). A listing that fails to close is reported (`Rails.error`) and skipped, so the rest still close |
 | `Payments::ReconcileJob` | 1 minute after a payment timeout, then with backoff |
 | `Payments::SweepUnknownJob` | **Recurring, every 10 minutes**: re-checks unknown payments older than 15 minutes, and reconciles interrupted (still pending) ones |
 | `Shipping::RequestLabelJob` | On "Request shipment" / retry; one at a time per shipment, retries timeouts and temporary errors |

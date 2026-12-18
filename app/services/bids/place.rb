@@ -9,6 +9,7 @@ module Bids
       def initialize(msg = "Admins can't bid.") = super
     end
     class TooLow < Error; end
+    class TooHigh < Error; end
     # The high bidder may raise their own bid only while a reserve is unmet; otherwise it would just
     # push up their own price.
     class AlreadyHigh < Error
@@ -36,6 +37,9 @@ module Bids
         minimum = @listing.minimum_next_bid_cents
         if @amount_cents.nil? || @amount_cents < minimum
           raise TooLow, "Your bid must be at least #{Money.format(minimum)}."
+        end
+        if @amount_cents > Listing.max_bid_cents
+          raise TooHigh, "Bids can't be more than #{Money.format(Listing.max_bid_cents)}."
         end
         raising_own_bid = @listing.high_bid&.user_id == @user.id
         raise AlreadyHigh if raising_own_bid && @listing.reserve_met?

@@ -19,6 +19,25 @@ class BidsPlaceTest < ActiveSupport::TestCase
     assert_raises(Bids::Place::TooLow) { place_bid(@listing, users(:bob), nil) }
   end
 
+  test "rejects bids above the maximum, including the one that used to overflow the order total" do
+    listing = create_listing
+    max = Listing.max_bid_cents
+    error = assert_raises(Bids::Place::TooHigh) { place_bid(listing, users(:alice), 2_147_483_647) }
+    assert_match Money.format(max), error.message
+    assert_raises(Bids::Place::TooHigh) { place_bid(listing, users(:alice), max + 1) }
+    assert_equal 0, listing.reload.bids_count
+
+    place_bid(listing, users(:alice), max)
+    assert_equal max, listing.reload.current_price_cents
+  end
+
+  test "a bid at a raised maximum closes into an order whose total doesn't fit in 32 bits" do
+    with_config(:auctions, :max_bid_cents, 3_000_000_000) do
+      order = create_order(winner: users(:alice), amount_cents: 3_000_000_000)
+      assert_equal 3_000_000_000 + Rails.configuration.x.shipping.flat_rate_cents, order.reload.total_cents
+    end
+  end
+
   test "rejects bids on listings that are not active" do
     assert_raises(Bids::Place::Closed) { place_bid(listings(:draft_vase), users(:alice), 5_000) }
     assert_raises(Bids::Place::Closed) { place_bid(listings(:cancelled_clock), users(:alice), 5_000) }

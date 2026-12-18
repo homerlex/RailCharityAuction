@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_18_170700) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_18_190000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -58,7 +58,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_170700) do
   create_table "bids", force: :cascade do |t|
     t.bigint "listing_id", null: false
     t.bigint "user_id", null: false
-    t.integer "amount_cents", null: false
+    t.bigint "amount_cents", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["listing_id", "amount_cents"], name: "index_bids_on_listing_id_and_amount_cents", unique: true
@@ -82,10 +82,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_170700) do
     t.text "description", null: false
     t.bigint "category_id", null: false
     t.bigint "created_by_id", null: false
-    t.integer "starting_price_cents", null: false
-    t.integer "min_increment_cents", default: 100, null: false
-    t.integer "reserve_price_cents"
-    t.integer "current_price_cents", null: false
+    t.bigint "starting_price_cents", null: false
+    t.bigint "min_increment_cents", default: 100, null: false
+    t.bigint "reserve_price_cents"
+    t.bigint "current_price_cents", null: false
     t.integer "bids_count", default: 0, null: false
     t.datetime "ends_at", null: false
     t.datetime "published_at"
@@ -109,9 +109,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_170700) do
   create_table "orders", force: :cascade do |t|
     t.bigint "listing_id", null: false
     t.bigint "user_id", null: false
-    t.integer "amount_cents", null: false
-    t.integer "shipping_cents", default: 0, null: false
-    t.integer "total_cents", null: false
+    t.bigint "amount_cents", null: false
+    t.bigint "shipping_cents", default: 0, null: false
+    t.bigint "total_cents", null: false
     t.string "status", default: "awaiting_payment", null: false
     t.string "ship_name"
     t.string "ship_line1"
@@ -143,7 +143,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_170700) do
     t.string "idempotency_key", null: false
     t.string "form_token", null: false
     t.string "source_fingerprint", null: false
-    t.integer "amount_cents", null: false
+    t.bigint "amount_cents", null: false
     t.string "status", default: "pending", null: false
     t.string "gateway_reference"
     t.string "error_code"
@@ -218,7 +218,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_170700) do
     t.string "outcome", null: false
     t.string "reference"
     t.string "error_code"
-    t.integer "amount_cents", null: false
+    t.bigint "amount_cents", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["idempotency_key"], name: "index_stub_payment_charges_on_idempotency_key", unique: true

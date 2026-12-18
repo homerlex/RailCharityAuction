@@ -114,7 +114,10 @@ comes from the order, never from `high_bid` alone.
   with side exits `failed` and `cancelled`
 - `carrier`, `tracking_number` (unique where not null)
 - `idempotency_key` (unique, null: false), `key_generation` (int, default 1). The key changes only
-  after a permanent failure plus an address change (§6.5).
+  after a permanent failure plus an address change, or by an admin's explicit choice after an
+  idempotency conflict (§6.5).
+- `request_payload` (jsonb, nullable): the address and parcel sent under the current key, saved by the
+  first call under it and resent by every retry; cleared when the key changes (§6.5).
 - `attempts_count`, `reconcile_count`, `last_error`, `last_error_kind` (`timeout|transient|permanent`),
   `last_attempted_at`, `requested_at`, `shipped_at`, `delivered_at`
 - `simulate_scenario` (string, nullable; non-production only, see §6)
@@ -418,8 +421,9 @@ class Shipping::RequestLabelJob < ApplicationJob
     shipment = Shipment.find(shipment_id)
     attempt = shipment.record_attempt!   # under the lock: nil unless requested with no label (idempotent guard;
     return unless attempt                # also skips a shipment cancelled by a refund). Else count + log the key.
+    payload = shipment.request_payload   # saved by the first call under this key (§6.5), never rebuilt
     result  = processor.create_shipment(idempotency_key: shipment.idempotency_key,
-                                        address: shipment.address, parcel: shipment.parcel)
+                                        address: payload["address"], parcel: payload["parcel"])
     shipment.with_lock do
       if shipment.requested? && shipment.tracking_number.blank?
         shipment.label_created!(tracking_number: result.tracking_number, carrier: result.carrier)
@@ -461,6 +465,13 @@ Admins can retry a `failed` shipment (it moves back to `requested` and is enqueu
   permanent failure, the address can then be fixed and retried with a new key. Edits lock the order, then
   the shipment, and check this against the current status.
 - **Permanent failure, address not edited:** retry is allowed with the same key, and the stub fails again the same way.
+- **One key, one payload:** the first call under a key saves its address and parcel in `request_payload`; every
+  retry under that key resends exactly that, even if the address or `shipping.default_parcel` changed since. A new
+  key starts with no payload and saves the current one. So the app itself never causes an `idempotency_conflict`.
+- **Idempotency conflict (last attempt `idempotency_conflict`):** the provider holds a different request under this
+  key, which may have made a label. The key does **not** change on its own (a second label is worse than a stuck
+  shipment). The shipment page explains this and offers **Retry with a new key** (with a confirmation that the admin
+  checked with the carrier); editing the address and retrying also moves to a new key. Plain Retry conflicts again.
 
 ### 6.6 Stuck-shipment sweeper
 A recurring `Shipping::ReconcileJob` (every 10 minutes) looks only at shipment rows, never at Solid Queue's tables:
@@ -920,3 +931,10 @@ Phase 5, shipments and scenarios in Phase 6. Each of those phases updates the se
   `Reports::Stats` object instead of each writing its own queries; `Order.needing_payment_attention` and
   `Shipment.awaiting_label` name the rules that were spelled out inline (`Order#needs_payment_attention?` now uses the
   scope). The API's fields and values are unchanged.
+- **RCA-15 (2026-12-18): one payload per idempotency key; conflicts resolved by an admin (§1, §6.4, §6.5).** The
+  request was rebuilt on every attempt from the order's address and the current `shipping.default_parcel`, so a
+  setting change mid-retry sent a different payload under the same key and the shipment failed with an
+  `idempotency_conflict`, recoverable only by re-saving the address. Now `shipments.request_payload` stores the request
+  sent under the current key and every retry resends it; it is cleared when the key changes. A conflict still never
+  rotates the key automatically (the earlier request may have made a label); the admin gets an explicit "Retry with a
+  new key" action (`POST /admin/shipments/:id/retry_with_new_key`) instead of the re-save workaround.

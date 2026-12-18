@@ -51,4 +51,21 @@ class AdminFlowTest < ApplicationSystemTestCase
       assert_text "shipment-#{shipment.id}-g2"
     end
   end
+
+  test "after an idempotency conflict an admin retries with a new key" do
+    shipment = create_paid_order(title: "Conflicted Clock").shipment
+    StubShippingRecord.create!(idempotency_key: shipment.idempotency_key, request_fingerprint: "an earlier request")
+    Shipping::Request.call(shipment)
+    perform_enqueued_jobs(only: Shipping::RequestLabelJob)
+    assert_predicate shipment.reload, :idempotency_conflict?
+
+    sign_in(users(:admin))
+    visit admin_shipment_path(shipment)
+    assert_text "already has a different request"
+    accept_confirm { click_on "Retry with a new key" }
+    assert_text "Retry queued with a new key (shipment-#{shipment.id}-g2)"
+    perform_enqueued_jobs(only: Shipping::RequestLabelJob)
+    visit admin_shipment_path(shipment)
+    assert_selector "h1 .badge-label-created"
+  end
 end

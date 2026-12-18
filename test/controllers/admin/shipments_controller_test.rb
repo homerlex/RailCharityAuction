@@ -88,4 +88,21 @@ class Admin::ShipmentsControllerTest < ActionDispatch::IntegrationTest
     assert_match(/permanent failure/, flash[:alert])
     assert_not_equal "Sneaky Rd", @shipment.order.reload.ship_line1
   end
+
+  test "after an idempotency conflict the page explains it and offers a retry with a new key" do
+    post retry_with_new_key_admin_shipment_path(@shipment) # pending: no conflict
+    assert flash[:alert]
+    assert_equal 1, @shipment.reload.key_generation
+
+    @shipment.request!
+    StubShippingRecord.create!(idempotency_key: @shipment.idempotency_key, request_fingerprint: "different")
+    perform_enqueued_jobs { Shipping::RequestLabelJob.perform_later(@shipment.id) }
+    get admin_shipment_path(@shipment)
+    assert_select ".flash-alert", text: /already has a different request/
+    assert_select "form[action='#{retry_with_new_key_admin_shipment_path(@shipment)}'] button[data-turbo-confirm]"
+
+    post retry_with_new_key_admin_shipment_path(@shipment)
+    assert_match "-g2", flash[:notice]
+    assert_predicate @shipment.reload, :requested?
+  end
 end

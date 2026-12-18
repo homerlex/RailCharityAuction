@@ -45,6 +45,13 @@ class Shipment < ApplicationRecord
 
   def address = order.processor_address
   def parcel = Rails.configuration.x.shipping.default_parcel
+
+  # The request sent under the current key (string keys, as stored): saved by the first call under the
+  # key and resent by every retry under it, so a key never carries two payloads. Built from the current
+  # address and parcel only when no call has used this key yet (nil request_payload).
+  def payload_for_request
+    request_payload || { "address" => address.stringify_keys, "parcel" => parcel.stringify_keys }
+  end
   # The address can change before the first request, or after a permanent failure (the provider
   # rejected the request, so no label exists, and the next retry uses a new key: see
   # rotate_key_for_retry?). Not after a timeout or a stuck request: the provider may already hold a
@@ -59,14 +66,14 @@ class Shipment < ApplicationRecord
     transition_to!(:requested, requested_at: at)
   end
 
-  # Logs a call to the processor before it is made: one shipment_attempts row per call. Returns nil
-  # (and logs nothing) unless the shipment is still requested without a label, e.g. after a refund
-  # cancelled it while the job was queued.
+  # Logs a call to the processor before it is made: one shipment_attempts row per call, and saves the
+  # request payload the first time the key is used. Returns nil (and logs nothing) unless the shipment
+  # is still requested without a label, e.g. after a refund cancelled it while the job was queued.
   def record_attempt!(at: Time.current)
     with_lock do
       next unless requested? && tracking_number.blank?
 
-      update!(attempts_count: attempts_count + 1, last_attempted_at: at)
+      update!(attempts_count: attempts_count + 1, last_attempted_at: at, request_payload: payload_for_request)
       attempts.create!(attempt_number: attempts_count, idempotency_key: idempotency_key)
     end
   end
@@ -80,6 +87,11 @@ class Shipment < ApplicationRecord
   def mark_failed!(message:, kind:)
     transition_to!(:failed, last_error: message, last_error_kind: kind)
   end
+
+  # The provider rejected the last call because it already holds a different request under this key.
+  # Only an admin can move on (Shipping::Request.retry with new_key: true), after checking with the
+  # carrier that no label exists for the earlier request.
+  def idempotency_conflict? = failed? && attempts.last&.idempotency_conflict?
 
   # The key changes only after a permanent failure plus an address edit since the last call (plan §6.5).
   # Used by Shipping::Request.retry and shown on the shipment page.

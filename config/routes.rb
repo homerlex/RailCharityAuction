@@ -43,6 +43,7 @@ Rails.application.routes.draw do
       member do
         post :request_label
         post :retry
+        post :retry_with_new_key
         post :advance
         patch :address
         patch :scenario

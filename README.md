@@ -186,7 +186,14 @@ with the same address always returns the same label; the same key with a differe
 
 - after timeouts/temporary errors: the **same** key, so a label made by a lost response is recovered, not duplicated;
 - after a permanent failure **and an address edit**: a **new** key (`-g2`, `-g3`, …);
-- after a permanent failure without an address edit: the same key (it will fail the same way).
+- after a permanent failure without an address edit: the same key (it will fail the same way);
+- after an `idempotency_conflict` (the provider holds a different request under the key, which may have made a
+  label): plain Retry conflicts again. Check with the carrier for an existing label, then use **Retry with a new
+  key** (asks for confirmation) or edit the address and Retry. The key never changes on its own after a conflict.
+
+Each key always carries the same request: the first call under a key saves the address and parcel it sent
+(`shipments.request_payload`), and every retry under that key resends exactly that, even if the address or the
+parcel setting changed since. A new key saves a fresh copy.
 
 The address can be edited only while the shipment is `pending` or after a **permanent** failure. After a
 timeout, temporary error or stuck request the provider may already have a label for the old address under the

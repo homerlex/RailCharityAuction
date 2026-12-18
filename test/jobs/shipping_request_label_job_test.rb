@@ -132,7 +132,7 @@ class ShippingRequestLabelJobTest < ActiveJob::TestCase
     assert_predicate shipment, :failed?
 
     travel 1.minute do
-      shipment.update_address!(ship_line1: "99 Corrected Rd")
+      Shipping::UpdateAddress.call(shipment, ship_line1: "99 Corrected Rd")
       shipment.update!(simulate_scenario: "success")
       Shipping::Request.retry(shipment)
       assert_equal 2, shipment.reload.key_generation
@@ -147,7 +147,7 @@ class ShippingRequestLabelJobTest < ActiveJob::TestCase
   test "using the old key with the new address is an idempotency conflict" do
     shipment = create_requested_shipment(scenario: "permanent_failure")
     run_job(shipment)
-    shipment.update_address!(ship_line1: "99 Corrected Rd")
+    Shipping::UpdateAddress.call(shipment, ship_line1: "99 Corrected Rd")
     # Force the old key (as if the key had not rotated).
     shipment.update_columns(address_updated_at: 1.day.ago)
     shipment.update!(simulate_scenario: "success")
@@ -209,7 +209,7 @@ class ShippingRequestLabelJobTest < ActiveJob::TestCase
     run_job(shipment)
     assert_predicate shipment, :failed?
     assert_predicate shipment, :last_error_timeout?
-    assert_raises(StateMachine::InvalidTransition) { shipment.update_address!(ship_line1: "99 Corrected Rd") }
+    assert_raises(StateMachine::InvalidTransition) { Shipping::UpdateAddress.call(shipment, ship_line1: "99 Corrected Rd") }
 
     shipment.update!(simulate_scenario: "success")
     Shipping::Request.retry(shipment)

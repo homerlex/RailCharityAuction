@@ -911,3 +911,8 @@ Phase 5, shipments and scenarios in Phase 6. Each of those phases updates the se
 - **Review fixes, RCA-14 part 1 (2026-12-18):** the personal banner knew only about live auctions, so after the
   countdown, a close or a cancel the high bidder under a reserve was still told to raise their bid. The panel now
   carries `data-status`, and the banner reports the outcome once bidding is over (§3.3).
+- **Review refactor, RCA-14 part 2 (2026-12-18):** `Shipment` keeps its state, single-row transitions and read-only
+  rules (`address_editable?`, `rotate_key_for_retry?`, `stuck?`); workflows that lock the order too, send mail or
+  enqueue jobs moved to services: `Shipping::Deliver` (was `Shipment#mark_delivered!`, plus the controller's
+  delivered email), `Shipping::UpdateAddress` (was `Shipment#update_address!`), and the retry with key rotation in
+  `Shipping::Request.retry` (was `Shipment#retry!`). No behaviour change.

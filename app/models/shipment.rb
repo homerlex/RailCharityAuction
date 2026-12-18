@@ -16,7 +16,7 @@ class Shipment < ApplicationRecord
        prefix: :last_error, validate: { allow_nil: true }
 
   transitions pending: %w[requested cancelled],
-              requested: %w[label_created failed],
+              requested: %w[label_created failed cancelled],
               failed: %w[requested cancelled],
               label_created: %w[in_transit],
               in_transit: %w[delivered]
@@ -37,13 +37,21 @@ class Shipment < ApplicationRecord
   def parcel = Rails.configuration.x.shipping.default_parcel
   def address_editable? = pending? || failed?
 
+  # A label the processor made after the shipment was cancelled (refund during the call): it must be
+  # voided with the carrier by hand.
+  def label_after_cancellation? = cancelled? && tracking_number.present?
+
   def request!(at: Time.current)
     transition_to!(:requested, requested_at: at)
   end
 
-  # Logs a call to the processor before it is made: one shipment_attempts row per call.
+  # Logs a call to the processor before it is made: one shipment_attempts row per call. Returns nil
+  # (and logs nothing) unless the shipment is still requested without a label, e.g. after a refund
+  # cancelled it while the job was queued.
   def record_attempt!(at: Time.current)
     with_lock do
+      next unless requested? && tracking_number.blank?
+
       update!(attempts_count: attempts_count + 1, last_attempted_at: at)
       attempts.create!(attempt_number: attempts_count, idempotency_key: idempotency_key)
     end

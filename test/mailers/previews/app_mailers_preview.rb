@@ -18,6 +18,7 @@ end
 
 class AdminMailerPreview < ActionMailer::Preview
   def shipment_failed = AdminMailer.shipment_failed(Shipment.first, "permanent")
+  def label_after_cancellation = AdminMailer.label_after_cancellation(Shipment.first)
   def payment_unresolved = AdminMailer.payment_unresolved(Order.first)
 end
 

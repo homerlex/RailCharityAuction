@@ -1,0 +1,8 @@
+The shipping processor created a label for shipment #<%= @shipment.id %> (order #<%= @shipment.order_id %>, "<%= @shipment.order.listing.title %>") after the shipment was cancelled, because the order was refunded while the label request was in flight.
+
+Carrier: <%= @shipment.carrier %>
+Tracking number: <%= @shipment.tracking_number %>
+
+Void this label with the carrier so the item isn't shipped or billed.
+
+Review it: <%= admin_shipment_url(@shipment) %>

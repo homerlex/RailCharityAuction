@@ -49,6 +49,28 @@ class OrdersServicesTest < ActiveSupport::TestCase
     assert_predicate order.reload, :fulfilled?
   end
 
+  test "refund cancels a requested or failed shipment that has no label" do
+    requested = create_requested_shipment
+    Orders::Refund.call(requested.order, by: users(:admin), note: "Refunded")
+    assert_predicate requested.reload, :cancelled?
+
+    failed = create_requested_shipment
+    failed.mark_failed!(message: "invalid_address", kind: :permanent)
+    Orders::Refund.call(failed.order, by: users(:admin), note: "Refunded")
+    assert_predicate failed.reload, :cancelled?
+  end
+
+  test "refund checks the shipment's current state, not the copy the order loaded" do
+    order = create_paid_order
+    order.shipment.request!
+    stale_order = Order.includes(:shipment).find(order.id) # shipment loaded as requested, no label
+    Shipment.find(order.shipment.id).label_created!(tracking_number: "T-4", carrier: "UPS")
+
+    Orders::Refund.call(stale_order, by: users(:admin), note: "Refunded")
+    assert_predicate order.reload, :refunded?
+    assert_predicate order.shipment, :label_created?
+  end
+
   test "refund keeps a shipment that already has a label" do
     order = create_paid_order
     order.shipment.request!

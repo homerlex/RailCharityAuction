@@ -10,6 +10,13 @@
   </div>
 </div>
 
+<% if @shipment.label_after_cancellation? %>
+  <div class="flash flash-alert">
+    A label (<%= @shipment.carrier %> <%= @shipment.tracking_number %>) was created after this shipment was cancelled.
+    Void it with the carrier so the item isn't shipped.
+  </div>
+<% end %>
+
 <% if @shipment.failed? %>
   <div class="flash flash-alert">
     Failed (<%= @shipment.last_error_kind %>): <%= @shipment.last_error %>.

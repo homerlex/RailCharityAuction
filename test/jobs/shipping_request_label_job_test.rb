@@ -166,4 +166,39 @@ class ShippingRequestLabelJobTest < ActiveJob::TestCase
     assert_equal 1, shipment.key_generation
     assert_equal %w[permanent_error permanent_error], outcomes(shipment)
   end
+
+  test "refund before the queued job runs: shipment cancelled, no processor call, no label" do
+    shipment = create_requested_shipment(scenario: "success")
+    Orders::Refund.call(shipment.order, by: users(:admin), note: "Refunded")
+    assert_predicate shipment.reload, :cancelled?
+
+    assert_no_emails { run_job(shipment) }
+    assert_predicate shipment, :cancelled?
+    assert_nil shipment.tracking_number
+    assert_equal 0, shipment.attempts_count
+    assert_empty remote(shipment)
+  end
+
+  test "refund while the processor call is in flight: label kept on the cancelled shipment, admins alerted" do
+    shipment = create_requested_shipment(scenario: "success")
+    refund_mid_call = Class.new(Shipping::StubProcessor) do
+      define_method(:create_shipment) do |**args|
+        Orders::Refund.call(Order.find(shipment.order_id), by: User.find_by!(role: "admin"), note: "Refunded")
+        super(**args)
+      end
+    end
+    previous = Rails.configuration.x.shipping_processor
+    Rails.configuration.x.shipping_processor = refund_mid_call.new
+    run_job(shipment)
+
+    assert_predicate shipment, :cancelled?
+    assert_predicate shipment, :label_after_cancellation?
+    assert_equal remote(shipment).sole.tracking_number, shipment.tracking_number
+    assert_predicate shipment.order.reload, :refunded?
+    assert_equal %w[success], outcomes(shipment)
+    assert_delivered(/label created after cancellation/, to: users(:admin).email_address)
+    assert_not ActionMailer::Base.deliveries.any? { |m| m.subject.match?(/ready to ship/) }, "the winner isn't told it ships"
+  ensure
+    Rails.configuration.x.shipping_processor = previous
+  end
 end

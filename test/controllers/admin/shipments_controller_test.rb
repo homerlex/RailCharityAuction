@@ -27,6 +27,14 @@ class Admin::ShipmentsControllerTest < ActionDispatch::IntegrationTest
     assert flash[:alert]
   end
 
+  test "a label created after cancellation is flagged on the shipment page" do
+    @shipment.request!
+    @shipment.transition_to!(:cancelled)
+    @shipment.update!(tracking_number: "LATE-1", carrier: "UPS")
+    get admin_shipment_path(@shipment)
+    assert_select ".flash-alert", text: /LATE-1.*Void it with the carrier/m
+  end
+
   test "status transitions: in transit then delivered fulfils the order and emails the winner" do
     @shipment.request!
     @shipment.label_created!(tracking_number: "TRK1", carrier: "UPS")

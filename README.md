@@ -200,7 +200,9 @@ Admins see **Back office** in the header (`/admin`):
 - **Categories:** create, edit, delete (blocked while the category has listings).
 - **Orders:** filter by status; see payment attempts and the address; cancel an unpaid order; settle a stuck
   payment by hand; **mark refunded** (paid orders, note required; the refund itself happens in the gateway,
-  outside the app; a shipment without a label is cancelled).
+  outside the app; a shipment without a label, whether pending, requested or failed, is cancelled and its queued
+  label job does nothing). If the label request was already in flight, the label it returns is kept on the
+  cancelled shipment, flagged on the shipment page, and admins are emailed to void it with the carrier.
 - **Shipments:** request, retry, edit address, mark in transit / delivered, choose a simulation scenario,
   attempt timeline with keys.
 - **Users:** search, view bids and orders, promote/demote admins.

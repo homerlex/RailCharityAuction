@@ -36,6 +36,15 @@ class ShipmentTest < ActiveSupport::TestCase
     assert @shipment.last_attempted_at
   end
 
+  test "record_attempt! logs nothing unless the shipment is requested without a label" do
+    assert_nil @shipment.record_attempt!
+    @shipment.request!
+    @shipment.transition_to!(:cancelled)
+    assert_nil @shipment.record_attempt!
+    assert_equal 0, @shipment.reload.attempts_count
+    assert_empty @shipment.attempts
+  end
+
   test "retry keeps the key after timeouts" do
     @shipment.request!
     @shipment.record_attempt!

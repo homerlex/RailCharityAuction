@@ -59,6 +59,8 @@ class MailersTest < ActionMailer::TestCase
     mail = AdminMailer.shipment_failed(@order.shipment, "retries_exhausted")
     assert_equal User.admin.pluck(:email_address).sort, mail.to.sort
     assert_match "/admin/shipments/#{@order.shipment.id}", mail.body.encoded
+    mail = AdminMailer.label_after_cancellation(@order.shipment)
+    assert_match "Void this label", mail.body.encoded
     mail = AdminMailer.payment_unresolved(@order)
     assert_match "/admin/orders/#{@order.id}", mail.body.encoded
   end

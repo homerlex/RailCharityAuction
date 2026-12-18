@@ -1,0 +1,35 @@
+#!/usr/bin/env ruby
+# Fills the development database with demo users, categories, listings, bids, orders and shipments.
+# See README "Demo data". Refuses to run in production.
+#
+#   bin/seed_demo [--items 200] [--users 50] [--reset [--yes]] [--seed 1234] [--no-images]
+require "optparse"
+
+options = { items: 200, users: 50, seed: 1234, images: true, reset: false, yes: false }
+OptionParser.new do |opts|
+  opts.banner = "Usage: bin/seed_demo [options]"
+  opts.on("--items N", Integer, "Number of listings (default 200, minimum 50)") { |v| options[:items] = v }
+  opts.on("--users N", Integer, "Number of bidders (default 50)") { |v| options[:users] = v }
+  opts.on("--seed N", Integer, "Random seed (default 1234): same data on every run") { |v| options[:seed] = v }
+  opts.on("--reset", "Wipe auction data (and @demo.test users) first") { options[:reset] = true }
+  opts.on("--yes", "Don't ask for confirmation with --reset") { options[:yes] = true }
+  opts.on("--[no-]images", "Attach placeholder photos (default yes)") { |v| options[:images] = v }
+  opts.on("-h", "--help") { puts opts; exit 0 }
+end.parse!(ARGV)
+
+require_relative "../config/environment"
+
+if Rails.env.production?
+  warn "bin/seed_demo refuses to run in production."
+  exit 1
+end
+
+if options[:reset] && !options[:yes]
+  print "This deletes ALL listings, bids, orders, payments, shipments, categories and @demo.test users " \
+        "in the #{Rails.env} database. Continue? [y/N] "
+  answer = $stdin.gets.to_s.strip.downcase
+  abort "Aborted." unless %w[y yes].include?(answer)
+end
+
+Seeds::Demo.new(items: options[:items], users: options[:users], reset: options[:reset], seed: options[:seed],
+                images: options[:images]).call

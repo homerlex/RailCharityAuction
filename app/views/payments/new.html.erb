@@ -1,0 +1,61 @@
+<% content_for :title, "Checkout" %>
+<h1>Checkout</h1>
+<div class="checkout">
+  <section class="order-summary">
+    <h2><%= @order.listing.title %></h2>
+    <table class="table summary-table">
+      <tr><th>Winning bid</th><td><%= money(@order.amount_cents) %></td></tr>
+      <tr><th>Shipping (flat rate)</th><td><%= money(@order.shipping_cents) %></td></tr>
+      <tr class="total"><th>Total</th><td><%= money(@order.total_cents) %></td></tr>
+    </table>
+    <p class="muted small">Please pay by <%= local_time(@order.payment_due_at, format: :long) %>.</p>
+  </section>
+
+  <%= form_with model: @order, url: order_payment_path(@order), method: :post, class: "stacked-form checkout-form" do |form| %>
+    <%= hidden_field_tag :form_token, SecureRandom.uuid %>
+    <fieldset>
+      <legend>Shipping address</legend>
+      <%= form.label :ship_name, "Full name" %>
+      <%= form.text_field :ship_name, required: true, autocomplete: "name" %>
+      <%= form.label :ship_line1, "Address line 1" %>
+      <%= form.text_field :ship_line1, required: true, autocomplete: "address-line1" %>
+      <%= form.label :ship_line2, "Address line 2 (optional)" %>
+      <%= form.text_field :ship_line2, autocomplete: "address-line2" %>
+      <div class="field-row">
+        <div>
+          <%= form.label :ship_city, "City" %>
+          <%= form.text_field :ship_city, required: true, autocomplete: "address-level2" %>
+        </div>
+        <div>
+          <%= form.label :ship_region, "State" %>
+          <%= form.text_field :ship_region, required: true, autocomplete: "address-level1" %>
+        </div>
+        <div>
+          <%= form.label :ship_postal_code, "ZIP code" %>
+          <%= form.text_field :ship_postal_code, required: true, autocomplete: "postal-code" %>
+        </div>
+      </div>
+      <%= form.label :ship_country, "Country" %>
+      <%= form.select :ship_country, Rails.configuration.x.shipping.allowed_countries %>
+    </fieldset>
+
+    <fieldset>
+      <legend>Card (test mode)</legend>
+      <p class="muted small">This is a test gateway. Use 4242 4242 4242 4242 for a successful payment.</p>
+      <%= label_tag :card_number, "Card number" %>
+      <%= text_field_tag :card_number, nil, required: true, autocomplete: "off", inputmode: "numeric" %>
+      <div class="field-row">
+        <div>
+          <%= label_tag :expiry, "Expiry (MM/YY)" %>
+          <%= text_field_tag :expiry, nil, autocomplete: "off", placeholder: "12/30" %>
+        </div>
+        <div>
+          <%= label_tag :cvc, "CVC" %>
+          <%= text_field_tag :cvc, nil, autocomplete: "off", inputmode: "numeric" %>
+        </div>
+      </div>
+    </fieldset>
+
+    <%= form.submit "Pay #{money(@order.total_cents)}", class: "button", data: { turbo_submits_with: "Processing…" } %>
+  <% end %>
+</div>

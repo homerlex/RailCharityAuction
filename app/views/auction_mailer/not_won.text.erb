@@ -1,0 +1,5 @@
+Hi <%= @user.name %>,
+
+The auction for "<%= @listing.title %>" has ended<% if @listing.unsold? && @listing.high_bid_id %> without a sale: the reserve price was not met<% else %>, and you didn't win this time<% end %>.
+
+Thank you for supporting the charity. See what else is up for auction: <%= listings_url %>

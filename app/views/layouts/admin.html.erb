@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <title><%= content_for?(:title) ? "#{yield(:title)} · Admin" : "Admin · Rail Charity Auction" %></title>
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="current-user-id" content="<%= current_user&.id %>">
+    <%= csrf_meta_tags %>
+    <%= csp_meta_tag %>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <%= stylesheet_link_tag :app, "data-turbo-track": "reload" %>
+    <%= javascript_importmap_tags %>
+  </head>
+
+  <body class="admin">
+    <header class="site-header admin-header">
+      <div class="container header-inner">
+        <%= link_to "Back office", admin_root_path, class: "brand" %>
+        <nav class="main-nav">
+          <%= nav_link "Dashboard", admin_root_path %>
+          <%= nav_link "Listings", admin_listings_path %>
+          <%= nav_link "Categories", admin_categories_path %>
+          <%= nav_link "Orders", admin_orders_path %>
+          <%= nav_link "Shipments", admin_shipments_path %>
+          <%= nav_link "Users", admin_users_path %>
+          <%= nav_link "API tokens", admin_api_tokens_path %>
+          <%= link_to "Jobs", "/admin/jobs", class: "nav-link" %>
+          <%= link_to "View site", root_path, class: "nav-link" %>
+          <%= button_to "Sign out", session_path, method: :delete, class: "link-button", form_class: "inline-form" %>
+        </nav>
+      </div>
+    </header>
+
+    <main class="container">
+      <%= render "shared/flash" %>
+      <%= yield %>
+    </main>
+  </body>
+</html>

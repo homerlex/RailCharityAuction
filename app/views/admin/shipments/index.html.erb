@@ -1,0 +1,23 @@
+<% content_for :title, "Shipments" %>
+<h1>Shipments</h1>
+<%= form_with url: admin_shipments_path, method: :get, class: "filter-bar" do |form| %>
+  <%= form.select :status, Shipment.statuses.keys.map { [ it.humanize, it ] }, { include_blank: "Any status", selected: params[:status] }, aria: { label: "Status" } %>
+  <%= form.submit "Filter", class: "button button-small", name: nil %>
+<% end %>
+<table class="table">
+  <thead><tr><th>ID</th><th>Item</th><th>Winner</th><th>Status</th><th>Attempts</th><th>Tracking</th><th>Last error</th></tr></thead>
+  <tbody>
+    <% @shipments.each do |shipment| %>
+      <tr id="<%= dom_id(shipment) %>">
+        <td><%= link_to "##{shipment.id}", admin_shipment_path(shipment) %></td>
+        <td><%= shipment.order.listing.title %></td>
+        <td><%= shipment.order.user.name %></td>
+        <td><%= status_badge(shipment.status) %></td>
+        <td><%= shipment.attempts_count %></td>
+        <td><%= [ shipment.carrier, shipment.tracking_number ].compact.join(" ") %></td>
+        <td class="small"><%= shipment.last_error&.truncate(60) %></td>
+      </tr>
+    <% end %>
+  </tbody>
+</table>
+<%= render "shared/pagination", pagy: @pagy %>

@@ -1,0 +1,23 @@
+<% content_for :title, "Orders" %>
+<h1>Orders</h1>
+<%= form_with url: admin_orders_path, method: :get, class: "filter-bar" do |form| %>
+  <%= form.select :status, Order.statuses.keys.map { [ it.humanize, it ] }, { include_blank: "Any status", selected: params[:status] }, aria: { label: "Status" } %>
+  <%= form.submit "Filter", class: "button button-small", name: nil %>
+<% end %>
+<table class="table">
+  <thead><tr><th>ID</th><th>Item</th><th>Winner</th><th>Total</th><th>Status</th><th>Shipment</th><th>Updated</th></tr></thead>
+  <tbody>
+    <% @orders.each do |order| %>
+      <tr id="<%= dom_id(order) %>">
+        <td><%= link_to "##{order.id}", admin_order_path(order) %></td>
+        <td><%= order.listing.title %></td>
+        <td><%= order.user.name %></td>
+        <td><%= money(order.total_cents) %></td>
+        <td><%= status_badge(order.status) %></td>
+        <td><%= order.shipment ? link_to(order.shipment.status.humanize, admin_shipment_path(order.shipment)) : "—" %></td>
+        <td><%= local_time(order.updated_at) %></td>
+      </tr>
+    <% end %>
+  </tbody>
+</table>
+<%= render "shared/pagination", pagy: @pagy %>

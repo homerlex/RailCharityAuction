@@ -1,0 +1,7 @@
+Shipment #<%= @shipment.id %> for order #<%= @shipment.order_id %> ("<%= @shipment.order.listing.title %>") has failed.
+
+Reason: <%= @kind.humanize %>
+Last error: <%= @shipment.last_error %>
+Attempts: <%= @shipment.attempts_count %>
+
+Review it: <%= admin_shipment_url(@shipment) %>

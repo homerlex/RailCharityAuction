@@ -27,8 +27,17 @@ default: &default
 
 
 development:
-  <<: *default
-  database: rail_charity_auction_development
+  primary: &primary_development
+    <<: *default
+    database: rail_charity_auction_development
+  queue:
+    <<: *primary_development
+    database: rail_charity_auction_development_queue
+    migrations_paths: db/queue_migrate
+  cable:
+    <<: *primary_development
+    database: rail_charity_auction_development_cable
+    migrations_paths: db/cable_migrate
 
   # The specified database role being used to connect to PostgreSQL.
   # To create additional roles in PostgreSQL see `$ createuser --help`.
@@ -61,8 +70,15 @@ development:
 # re-generated from your development database when you run "rake".
 # Do not set this db to the same as development or production.
 test:
-  <<: *default
-  database: rail_charity_auction_test
+  primary: &primary_test
+    <<: *default
+    database: rail_charity_auction_test
+  # Solid Queue tables, so Mission Control – Jobs can be exercised in tests.
+  # Jobs themselves use the :test adapter in tests.
+  queue:
+    <<: *primary_test
+    database: rail_charity_auction_test_queue
+    migrations_paths: db/queue_migrate
 
 # As with config/credentials.yml, you never want to store sensitive information,
 # like your database password, in your source code. If your source code is

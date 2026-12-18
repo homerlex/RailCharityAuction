@@ -1,0 +1,88 @@
+<% content_for :title, "Order ##{@order.id}" %>
+<div class="page-head">
+  <h1>Order #<%= @order.id %> <%= status_badge(@order.status) %></h1>
+  <% if @order.payable? %>
+    <%= button_to "Cancel order", cancel_admin_order_path(@order), class: "button button-danger", form_class: "inline-form",
+                  data: { turbo_confirm: "Cancel this unpaid order?" } %>
+  <% end %>
+</div>
+
+<% if @order.needs_payment_attention? %>
+  <div class="flash flash-alert">The gateway result for this payment is still unknown after the automatic checks. Settle it by hand below.</div>
+<% end %>
+
+<div class="detail-grid">
+  <dl class="details">
+    <dt>Item</dt><dd><%= link_to @order.listing.title, admin_listing_path(@order.listing) %></dd>
+    <dt>Winner</dt><dd><%= link_to @order.user.name, admin_user_path(@order.user) %> (<%= @order.user.email_address %>)</dd>
+    <dt>Winning bid</dt><dd><%= money(@order.amount_cents) %></dd>
+    <dt>Shipping</dt><dd><%= money(@order.shipping_cents) %></dd>
+    <dt>Total</dt><dd><%= money(@order.total_cents) %></dd>
+    <dt>Payment due</dt><dd><%= local_time(@order.payment_due_at) %></dd>
+    <dt>Paid</dt><dd><%= local_time(@order.paid_at) %> <%= @order.payment_reference %></dd>
+    <% if @order.refunded? %>
+      <dt>Refunded</dt><dd><%= local_time(@order.refunded_at) %> by <%= @order.refunded_by&.name %>: <%= @order.refund_note %></dd>
+    <% end %>
+    <dt>Shipment</dt><dd><%= @order.shipment ? link_to("##{@order.shipment.id} (#{@order.shipment.status.humanize})", admin_shipment_path(@order.shipment)) : "—" %></dd>
+  </dl>
+  <div>
+    <h3>Shipping address</h3>
+    <% if @order.ship_line1.present? %>
+      <address>
+        <%= @order.ship_name %><br><%= @order.ship_line1 %><br>
+        <% if @order.ship_line2.present? %><%= @order.ship_line2 %><br><% end %>
+        <%= @order.ship_city %>, <%= @order.ship_region %> <%= @order.ship_postal_code %><br><%= @order.ship_country %>
+      </address>
+    <% else %>
+      <p class="muted">Not given yet.</p>
+    <% end %>
+  </div>
+</div>
+
+<h2>Payment attempts</h2>
+<% if @order.payment_attempts.any? %>
+  <table class="table">
+    <thead><tr><th>#</th><th>Status</th><th>Amount</th><th>Gateway reference</th><th>Error</th><th>Reconcile tries</th><th>Started</th><th>Updated</th></tr></thead>
+    <tbody>
+      <% @order.payment_attempts.each_with_index do |attempt, index| %>
+        <tr>
+          <td><%= index + 1 %></td>
+          <td><%= status_badge(attempt.status) %></td>
+          <td><%= money(attempt.amount_cents) %></td>
+          <td><%= attempt.gateway_reference %></td>
+          <td><%= [ attempt.error_code, attempt.error_message ].compact.join(": ") %></td>
+          <td><%= attempt.reconcile_count %></td>
+          <td><%= local_time(attempt.created_at) %></td>
+          <td><%= local_time(attempt.updated_at) %></td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+<% else %>
+  <p class="muted">No payment attempts yet.</p>
+<% end %>
+
+<% if @order.payment_pending? %>
+  <section class="admin-panel">
+    <h2>Settle payment by hand</h2>
+    <p class="muted small">Check the gateway dashboard first. Mark paid only if the charge exists.</p>
+    <%= form_with url: settle_paid_admin_order_path(@order), class: "inline-fields" do |form| %>
+      <%= form.text_field :payment_reference, placeholder: "Gateway reference (e.g. ch_...)", required: true, aria: { label: "Gateway reference" } %>
+      <%= form.submit "Mark paid", class: "button" %>
+    <% end %>
+    <%= button_to "Mark not charged", settle_not_charged_admin_order_path(@order), class: "button button-secondary",
+                  data: { turbo_confirm: "Mark this payment as not charged? The winner can then pay again." } %>
+  </section>
+<% end %>
+
+<% if @order.paid? || @order.fulfilled? %>
+  <section class="admin-panel">
+    <h2>Mark refunded</h2>
+    <p class="muted small">Refund the payment in the gateway first: this only records it. A shipment without a label is cancelled.</p>
+    <%= form_with url: refund_admin_order_path(@order), class: "stacked-form narrow" do |form| %>
+      <%= form.label :refund_note, "Note (required)" %>
+      <%= form.text_area :refund_note, rows: 2, required: true %>
+      <%= form.submit "Mark refunded", class: "button button-danger", data: { turbo_confirm: "Mark this order refunded?" } %>
+    <% end %>
+  </section>
+<% end %>

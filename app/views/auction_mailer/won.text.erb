@@ -1,0 +1,8 @@
+Hi <%= @order.user.name %>,
+
+Congratulations! You won "<%= @listing.title %>" with a bid of <%= Money.format(@order.amount_cents) %>.
+
+Total due (including <%= Money.format(@order.shipping_cents) %> shipping): <%= Money.format(@order.total_cents) %>
+Please pay by <%= l(@order.payment_due_at, format: :long) %>.
+
+Pay now: <%= new_order_payment_url(@order) %>

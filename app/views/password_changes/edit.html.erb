@@ -1,0 +1,17 @@
+<% content_for :title, "Change password" %>
+<div class="auth-card">
+  <h1>Change your password</h1>
+  <% if current_user.must_change_password? %>
+    <p class="flash flash-notice">You need to choose a new password before using the site.</p>
+  <% end %>
+  <p class="muted">Changing your password signs you out everywhere else.</p>
+  <%= form_with url: password_change_path, method: :patch, class: "stacked-form" do |form| %>
+    <%= form.label :current_password %>
+    <%= form.password_field :current_password, required: true, autocomplete: "current-password", maxlength: 72 %>
+    <%= form.label :password, "New password" %>
+    <%= form.password_field :password, required: true, autocomplete: "new-password", minlength: 8, maxlength: 72 %>
+    <%= form.label :password_confirmation, "Repeat new password" %>
+    <%= form.password_field :password_confirmation, required: true, autocomplete: "new-password", maxlength: 72 %>
+    <%= form.submit "Change password", class: "button" %>
+  <% end %>
+</div>

@@ -1,0 +1,12 @@
+<%= render "shared/errors", record: category %>
+<%= form_with model: [ :admin, category ], class: "stacked-form narrow" do |form| %>
+  <%= form.label :name %>
+  <%= form.text_field :name, required: true %>
+  <%= form.label :slug, "Slug (blank = from name)" %>
+  <%= form.text_field :slug %>
+  <%= form.label :description %>
+  <%= form.text_area :description, rows: 3 %>
+  <%= form.label :position %>
+  <%= form.number_field :position %>
+  <%= form.submit class: "button" %>
+<% end %>

@@ -1,0 +1,45 @@
+<% locked = listing.persisted? && listing.has_bids? %>
+<%= render "shared/errors", record: listing %>
+<%= form_with model: [ :admin, listing ], class: "stacked-form", multipart: true do |form| %>
+  <%= form.label :title %>
+  <%= form.text_field :title, required: true, maxlength: 120 %>
+  <%= form.label :category_id %>
+  <%= form.collection_select :category_id, Category.ordered, :id, :name, { include_blank: "Choose a category" }, required: true %>
+  <%= form.label :description, "Description (plain text)" %>
+  <%= form.text_area :description, rows: 8, required: true %>
+
+  <% if locked %>
+    <p class="flash flash-notice">This listing has bids: prices are locked and the end time can only move later.</p>
+  <% end %>
+  <div class="field-row">
+    <div>
+      <%= form.label :starting_price, "Starting price ($)" %>
+      <%= form.text_field :starting_price, required: true, inputmode: "decimal", disabled: locked %>
+    </div>
+    <div>
+      <%= form.label :min_increment, "Minimum increment ($)" %>
+      <%= form.text_field :min_increment, required: true, inputmode: "decimal", disabled: locked %>
+    </div>
+    <div>
+      <%= form.label :reserve_price, "Reserve price ($, optional, hidden)" %>
+      <%= form.text_field :reserve_price, inputmode: "decimal", disabled: locked %>
+    </div>
+  </div>
+  <%= form.label :ends_at, "Ends at (#{Time.zone.name})" %>
+  <%= form.datetime_local_field :ends_at, value: listing.ends_at&.in_time_zone&.strftime("%Y-%m-%dT%H:%M"), required: true %>
+
+  <%= form.label :photos, "Photos (JPEG, PNG or WebP, up to 10 MB each, at most 10)" %>
+  <%= form.file_field :photos, multiple: true, accept: Listing::PHOTO_CONTENT_TYPES.join(",") %>
+  <% if listing.persisted? && listing.photos.attached? %>
+    <div class="photo-manage">
+      <% listing.photos.each do |photo| %>
+        <% next unless photo.persisted? %>
+        <label class="photo-choice">
+          <%= image_tag url_for(photo), class: "gallery-thumb", alt: photo.filename.to_s %>
+          <%= check_box_tag "remove_photo_ids[]", photo.id, false, id: "remove_photo_#{photo.id}" %> Remove
+        </label>
+      <% end %>
+    </div>
+  <% end %>
+  <%= form.submit listing.persisted? ? "Save listing" : "Save draft", class: "button" %>
+<% end %>

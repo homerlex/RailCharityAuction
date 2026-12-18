@@ -1,0 +1,119 @@
+<% content_for :title, "My Activity" %>
+<h1>My Activity</h1>
+
+<section class="activity-section" id="bidding">
+  <h2>Bidding</h2>
+  <% if @bidding.any? %>
+    <table class="table">
+      <thead><tr><th>Item</th><th>Status</th><th>Your highest bid</th><th>Current price</th><th>Time left</th><th></th></tr></thead>
+      <tbody>
+        <% @bidding.each do |listing| %>
+          <tr id="<%= dom_id(listing, :bidding) %>">
+            <td><%= link_to listing.title, listing_path(listing) %></td>
+            <td>
+              <% if listing.finalizing? %>
+                <%= status_badge(:finalizing, "Ended, finalizing") %>
+              <% elsif listing.high_bid&.user_id == current_user.id %>
+                <%= status_badge(:winning, "Winning") %>
+              <% else %>
+                <%= status_badge(:outbid, "Outbid") %>
+              <% end %>
+            </td>
+            <td><%= money(@my_max_bids[listing.id]) %></td>
+            <td><%= money(listing.current_price_cents) %></td>
+            <td><%= time_left(listing) %></td>
+            <td><%= reserve_badge(listing) %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+    <%= render "shared/pagination", pagy: @pagy_bidding %>
+  <% else %>
+    <p class="muted">You aren't bidding on anything right now. <%= link_to "Browse auctions", listings_path %>.</p>
+  <% end %>
+</section>
+
+<section class="activity-section" id="won">
+  <h2>Won, awaiting payment</h2>
+  <% if @awaiting.any? %>
+    <table class="table">
+      <thead><tr><th>Item</th><th>Total</th><th>Status</th><th>Pay by</th><th></th></tr></thead>
+      <tbody>
+        <% @awaiting.each do |order| %>
+          <tr id="<%= dom_id(order) %>">
+            <td><%= link_to order.listing.title, listing_path(order.listing) %></td>
+            <td><%= money(order.total_cents) %></td>
+            <td>
+              <% if order.payment_pending? %>
+                <%= status_badge(:payment_pending, "Confirming your payment…") %>
+              <% else %>
+                <%= status_badge(order.status) %>
+              <% end %>
+            </td>
+            <td><%= local_time(order.payment_due_at) %></td>
+            <td><%= link_to "Pay now", new_order_payment_path(order), class: "button button-small" if order.payable? %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  <% else %>
+    <p class="muted">Nothing to pay for.</p>
+  <% end %>
+</section>
+
+<section class="activity-section" id="paid">
+  <h2>Paid / shipping</h2>
+  <% if @paid.any? %>
+    <% @paid.each do |order| %>
+      <div class="order-card" id="<%= dom_id(order) %>">
+        <div class="order-card-head">
+          <strong><%= link_to order.listing.title, listing_path(order.listing) %></strong>
+          <span><%= status_badge(order.status) %></span>
+        </div>
+        <% shipment = order.shipment %>
+        <p class="small">
+          Paid <%= money(order.total_cents) %> on <%= local_time(order.paid_at) %>.
+          <% if shipment %>
+            Shipment: <%= status_badge(shipment.status) %>
+            <% if shipment.tracking_number %>
+              · <%= shipment.carrier %> tracking <code><%= shipment.tracking_number %></code>
+            <% end %>
+          <% end %>
+        </p>
+        <ol class="timeline small">
+          <li>Paid <%= local_time(order.paid_at) %></li>
+          <% if shipment&.requested_at %><li>Shipment requested <%= local_time(shipment.requested_at) %></li><% end %>
+          <% if shipment&.tracking_number %><li>Label created (<%= shipment.carrier %>)</li><% end %>
+          <% if shipment&.shipped_at %><li>In transit <%= local_time(shipment.shipped_at) %></li><% end %>
+          <% if shipment&.delivered_at %><li>Delivered <%= local_time(shipment.delivered_at) %></li><% end %>
+          <% if order.refunded? %><li>Refunded <%= local_time(order.refunded_at) %></li><% end %>
+        </ol>
+      </div>
+    <% end %>
+  <% else %>
+    <p class="muted">No paid orders yet.</p>
+  <% end %>
+</section>
+
+<section class="activity-section" id="not-won">
+  <h2>Not won</h2>
+  <% if @not_won.any? %>
+    <table class="table">
+      <thead><tr><th>Item</th><th>Result</th><th>Your highest bid</th><th>Final price</th><th>Ended</th></tr></thead>
+      <tbody>
+        <% @not_won.each do |listing| %>
+          <tr id="<%= dom_id(listing, :not_won) %>">
+            <td><%= link_to listing.title, listing_path(listing) %></td>
+            <td><%= listing.unsold? ? status_badge(:reserve_not_met, "Reserve not met") : status_badge(:outbid, "Outbid") %></td>
+            <td><%= money(@my_max_bids[listing.id]) %></td>
+            <td><%= money(listing.current_price_cents) %></td>
+            <td><%= local_time(listing.closed_at || listing.ends_at) %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+    <%= render "shared/pagination", pagy: @pagy_not_won %>
+  <% else %>
+    <p class="muted">Nothing here.</p>
+  <% end %>
+</section>

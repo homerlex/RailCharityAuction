@@ -1,0 +1,5 @@
+Hi <%= @order.user.name %>,
+
+Your payment for "<%= @order.listing.title %>" didn't go through, and your card was not charged.
+
+Please try again: <%= new_order_payment_url(@order) %>

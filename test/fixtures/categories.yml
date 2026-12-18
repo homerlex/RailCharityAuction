@@ -1,0 +1,14 @@
+art:
+  name: Art & Collectibles
+  slug: art-collectibles
+  position: 0
+
+books:
+  name: Books
+  slug: books
+  position: 1
+
+empty:
+  name: Services
+  slug: services
+  position: 2

@@ -21,7 +21,15 @@ module RailCharityAuction
     # These settings can be overridden in specific environments using the files
     # in config/environments, which are processed later.
     #
-    # config.time_zone = "Central Time (US & Canada)"
+    # Mission Control – Jobs (/admin/jobs) is protected by our own admin check (Admin::BaseController),
+    # not HTTP basic auth. These must be set here: the engine reads them before app initializers run.
+    config.mission_control.jobs.base_controller_class = "Admin::BaseController"
+    config.mission_control.jobs.http_basic_auth_enabled = false
+    # Always inspect Solid Queue (tests run jobs on the :test adapter but keep Solid Queue tables).
+    config.mission_control.jobs.adapters = [ :solid_queue ]
+
+    # Times are stored in UTC and shown in the app time zone.
+    config.time_zone = ENV.fetch("APP_TIME_ZONE", "Eastern Time (US & Canada)")
     # config.eager_load_paths << Rails.root.join("extras")
   end
 end

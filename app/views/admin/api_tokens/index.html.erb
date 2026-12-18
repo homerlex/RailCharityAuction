@@ -1,0 +1,27 @@
+<% content_for :title, "API tokens" %>
+<div class="page-head">
+  <h1>API tokens</h1>
+  <%= link_to "New token", new_admin_api_token_path, class: "button" %>
+</div>
+<p class="muted">Tokens give read-only access to the admin JSON API (<code>/api/v1/admin</code>). See <code>docs/api.md</code>.</p>
+<table class="table">
+  <thead><tr><th>Name</th><th>Owner</th><th>Status</th><th>Created</th><th>Last used</th><th>Expires</th><th></th></tr></thead>
+  <tbody>
+    <% @api_tokens.each do |token| %>
+      <tr id="<%= dom_id(token) %>">
+        <td><%= token.name %></td>
+        <td><%= token.user.name %></td>
+        <td><%= status_badge(token.status) %></td>
+        <td><%= local_time(token.created_at) %></td>
+        <td><%= local_time(token.last_used_at) %></td>
+        <td><%= token.expires_at ? local_time(token.expires_at) : "Never" %></td>
+        <td>
+          <% unless token.revoked? %>
+            <%= button_to "Revoke", admin_api_token_path(token), method: :delete, class: "link-button danger", form_class: "inline-form",
+                          data: { turbo_confirm: "Revoke #{token.name}? Clients using it will stop working." } %>
+          <% end %>
+        </td>
+      </tr>
+    <% end %>
+  </tbody>
+</table>

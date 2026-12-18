@@ -1,0 +1,11 @@
+<%# Never replaced by broadcasts: bid-status only updates the input's min and the hint. %>
+<%= form_with url: listing_bids_path(listing), class: "bid-form", data: { bid_status_target: "form" } do |form| %>
+  <%= form.label :amount, "Your bid (USD)" %>
+  <div class="bid-row">
+    <%= form.number_field :amount, value: format("%.2f", listing.minimum_next_bid_cents / 100r), step: "0.01",
+                          min: format("%.2f", listing.minimum_next_bid_cents / 100r), required: true,
+                          data: { bid_status_target: "input" }, inputmode: "decimal" %>
+    <%= form.submit "Place bid", class: "button" %>
+  </div>
+  <p class="muted small" data-bid-status-target="hint">Minimum bid: <%= money(listing.minimum_next_bid_cents) %></p>
+<% end %>

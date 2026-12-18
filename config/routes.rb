@@ -1,14 +1,80 @@
 Rails.application.routes.draw do
-  # Define your application routes per the DSL in https://guides.rubyonrails.org/routing.html
-
   # Reveal health status on /up that returns 200 if the app boots with no exceptions, otherwise 500.
-  # Can be used by load balancers and uptime monitors to verify that the app is live.
   get "up" => "rails/health#show", as: :rails_health_check
 
-  # Render dynamic PWA files from app/views/pwa/* (remember to link manifest in application.html.erb)
-  # get "manifest" => "rails/pwa#manifest", as: :pwa_manifest
-  # get "service-worker" => "rails/pwa#service_worker", as: :pwa_service_worker
+  root "listings#index"
 
-  # Defines the root path route ("/")
-  root "pages#home"
+  # Authentication (Rails generator) plus our own sign-up and password change.
+  resource :session
+  resources :passwords, param: :token
+  get "sign_up" => "registrations#new", as: :sign_up
+  post "sign_up" => "registrations#create"
+  resource :password_change, only: %i[edit update]
+
+  resources :listings, only: %i[index show] do
+    resources :bids, only: :create
+  end
+
+  namespace :my do
+    get "activity" => "activities#show"
+  end
+
+  get "orders/:order_id/payment" => "payments#new", as: :new_order_payment
+  post "orders/:order_id/payment" => "payments#create", as: :order_payment
+
+  namespace :admin do
+    root "dashboard#show"
+    resources :categories, except: :show
+    resources :listings do
+      member do
+        post :publish
+        post :cancel
+      end
+    end
+    resources :orders, only: %i[index show] do
+      member do
+        post :cancel
+        post :refund
+        post :settle_paid
+        post :settle_not_charged
+      end
+    end
+    resources :shipments, only: %i[index show] do
+      member do
+        post :request_label
+        post :retry
+        post :advance
+        patch :address
+        patch :scenario
+      end
+    end
+    resources :users, only: %i[index show] do
+      member do
+        post :promote
+        post :demote
+      end
+    end
+    resources :api_tokens, only: %i[index new create destroy]
+
+    # Mission Control – Jobs. Access is checked by Admin::BaseController (base_controller_class).
+    mount MissionControl::Jobs::Engine, at: "/jobs"
+  end
+
+  namespace :api, defaults: { format: :json } do
+    namespace :v1 do
+      namespace :admin do
+        resources :listings, only: %i[index show] do
+          get :bids, on: :member
+        end
+        resources :categories, only: :index
+        resources :users, only: %i[index show]
+        resources :bids, only: :index
+        resources :orders, only: %i[index show]
+        resources :shipments, only: %i[index show]
+        get "stats" => "stats#show"
+      end
+    end
+  end
+
+  mount LetterOpenerWeb::Engine, at: "/letter_opener" if Rails.env.development?
 end

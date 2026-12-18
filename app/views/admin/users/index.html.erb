@@ -1,0 +1,21 @@
+<% content_for :title, "Users" %>
+<h1>Users</h1>
+<%= form_with url: admin_users_path, method: :get, class: "filter-bar" do |form| %>
+  <%= form.search_field :q, value: params[:q], placeholder: "Name or email", aria: { label: "Search" } %>
+  <%= form.select :role, User.roles.keys.map { [ it.humanize, it ] }, { include_blank: "Any role", selected: params[:role] }, aria: { label: "Role" } %>
+  <%= form.submit "Search", class: "button button-small", name: nil %>
+<% end %>
+<table class="table">
+  <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Joined</th></tr></thead>
+  <tbody>
+    <% @users.each do |user| %>
+      <tr id="<%= dom_id(user) %>">
+        <td><%= link_to user.name, admin_user_path(user) %></td>
+        <td><%= user.email_address %></td>
+        <td><%= status_badge(user.role) %></td>
+        <td><%= local_time(user.created_at) %></td>
+      </tr>
+    <% end %>
+  </tbody>
+</table>
+<%= render "shared/pagination", pagy: @pagy %>

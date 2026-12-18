@@ -1,0 +1,8 @@
+Hi <%= @order.user.name %>,
+
+Your item "<%= @order.listing.title %>" is ready to ship.
+
+Carrier:         <%= @shipment.carrier %>
+Tracking number: <%= @shipment.tracking_number %>
+
+Follow it on your activity page: <%= my_activity_url %>

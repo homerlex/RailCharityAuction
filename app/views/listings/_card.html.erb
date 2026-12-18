@@ -1,0 +1,16 @@
+<%= link_to listing_path(listing), class: "listing-card", id: dom_id(listing, :card) do %>
+  <%= listing_thumbnail(listing) %>
+  <div class="card-body">
+    <h3 class="card-title"><%= listing.title %></h3>
+    <div class="muted small"><%= listing.category.name %></div>
+    <div class="card-price"><%= money(listing.current_price_cents) %></div>
+    <div class="card-meta">
+      <span><%= pluralize(listing.bids_count, "bid") %></span>
+      <span><%= listing.biddable? ? time_left(listing) : "" %></span>
+    </div>
+    <div class="card-badges">
+      <%= listing_state_badge(listing) %>
+      <%= reserve_badge(listing) if listing.biddable? %>
+    </div>
+  </div>
+<% end %>

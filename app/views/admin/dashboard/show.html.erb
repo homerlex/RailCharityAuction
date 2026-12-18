@@ -1,0 +1,28 @@
+<% content_for :title, "Dashboard" %>
+<h1>Dashboard</h1>
+<div class="stat-grid">
+  <%= link_to admin_listings_path(status: "active"), class: "stat" do %>
+    <span class="stat-value"><%= @stats[:active_listings] %></span><span class="stat-label">Active listings</span>
+  <% end %>
+  <div class="stat">
+    <span class="stat-value"><%= @stats[:ending_24h] %></span><span class="stat-label">Ending in 24h</span>
+  </div>
+  <%= link_to admin_orders_path(status: "awaiting_payment"), class: "stat" do %>
+    <span class="stat-value"><%= @stats[:awaiting_payment] %></span><span class="stat-label">Orders awaiting payment</span>
+  <% end %>
+  <%= link_to admin_orders_path(status: "payment_pending"), class: ["stat", ("stat-alert" if @stats[:payment_needs_attention].positive?)] do %>
+    <span class="stat-value"><%= @stats[:payment_pending] %></span>
+    <span class="stat-label">Payments pending confirmation
+      <% if @stats[:payment_needs_attention].positive? %><br><strong><%= @stats[:payment_needs_attention] %> need settling by hand</strong><% end %>
+    </span>
+  <% end %>
+  <%= link_to admin_shipments_path(status: "pending"), class: "stat" do %>
+    <span class="stat-value"><%= @stats[:awaiting_shipment] %></span><span class="stat-label">Paid orders awaiting shipment</span>
+  <% end %>
+  <%= link_to admin_shipments_path(status: "failed"), class: ["stat", ("stat-alert" if @stats[:failed_shipments].positive?)] do %>
+    <span class="stat-value"><%= @stats[:failed_shipments] %></span><span class="stat-label">Failed shipments</span>
+  <% end %>
+  <div class="stat stat-wide">
+    <span class="stat-value"><%= money(@stats[:raised_cents]) %></span><span class="stat-label">Total raised (paid orders, minus refunds)</span>
+  </div>
+</div>

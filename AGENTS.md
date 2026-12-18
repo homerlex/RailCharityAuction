@@ -21,6 +21,7 @@ no Node build), Solid Queue / Cache / Cable, Minitest + Capybara, jbuilder, Prop
 | Run app (web + jobs) | `bin/dev` |
 | Unit/integration tests | `bin/rails test` (single file: `bin/rails test test/models/bid_test.rb:42`) |
 | System tests | `bin/rails test:system` |
+| Coverage gate | `bin/rails coverage:check` (after the tests; threshold in `.coverage_minimum`) |
 | Lint | `bin/rubocop` (autofix: `bin/rubocop -a`) |
 | Security | `bin/brakeman --no-pager`, `bin/bundler-audit`, `bin/importmap audit` |
 | Everything CI runs locally | `bin/ci` (see `config/ci.rb`) |
@@ -84,7 +85,10 @@ Local Postgres settings come from env vars (`POSTGRES_HOST/PORT/USER/PASSWORD`, 
 ## Gotchas
 - `bin/ci` runs `db:seed:replant` in the **test** env, so `db/seeds.rb` must succeed there (only call `Seeds::Demo` in development). `bin/seed_demo` refuses to run in production.
 - The test env cache store is `:null_store`. Rate limits only work in tests because of the dedicated memory store.
-- GitHub CI currently has no system-test job (removed in `970c979`). Re-add it, with Chrome, when the first system test lands.
+- GitHub CI runs `test` and `system-test` as separate jobs and a final `coverage` job that merges both result sets
+  (`bin/rails coverage:check`) against `.coverage_minimum`. Raise that file at the end of each phase; never lower it.
+- Mission Control – Jobs settings must stay in `config/application.rb` (the engine reads them before initializers run).
+- Inside the Mission Control engine, use `main_app.` route helpers in shared controller code (e.g. auth redirects).
 
 ## Git
 - Commit messages: `RCA-<n> - <Imperative summary>` (e.g. `RCA-4 - Add bid placement service`).

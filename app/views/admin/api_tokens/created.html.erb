@@ -1,0 +1,8 @@
+<% content_for :title, "Token created" %>
+<h1>Token created</h1>
+<div class="flash flash-notice">
+  Copy this token now. It is shown <strong>only once</strong> and can't be recovered.
+</div>
+<pre class="token-box" id="plain-token"><%= @plain_token %></pre>
+<p>Use it as <code>Authorization: Bearer &lt;token&gt;</code>.</p>
+<p><%= link_to "Back to tokens", admin_api_tokens_path %></p>

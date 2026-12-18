@@ -1,0 +1,65 @@
+<% content_for :title, @listing.title %>
+<div class="page-head">
+  <h1><%= @listing.title %> <%= status_badge(@listing.status) %></h1>
+  <div class="actions">
+    <%= link_to "View public page", listing_path(@listing), class: "button button-secondary" %>
+    <%= link_to "Edit", edit_admin_listing_path(@listing), class: "button button-secondary" if @listing.editable? %>
+    <%= button_to "Publish", publish_admin_listing_path(@listing), class: "button", form_class: "inline-form" if @listing.draft? %>
+    <% if @listing.draft? || @listing.active? %>
+      <%= button_to "Cancel listing", cancel_admin_listing_path(@listing), class: "button button-danger", form_class: "inline-form",
+                    data: { turbo_confirm: "Cancel this listing? Bidders will be notified." } %>
+    <% end %>
+    <%= button_to "Delete draft", admin_listing_path(@listing), method: :delete, class: "button button-danger", form_class: "inline-form",
+                  data: { turbo_confirm: "Delete this draft?" } if @listing.draft? %>
+  </div>
+</div>
+
+<div class="detail-grid">
+  <dl class="details">
+    <dt>Category</dt><dd><%= @listing.category.name %></dd>
+    <dt>Starting price</dt><dd><%= money(@listing.starting_price_cents) %></dd>
+    <dt>Minimum increment</dt><dd><%= money(@listing.min_increment_cents) %></dd>
+    <dt>Reserve</dt><dd><%= @listing.reserve? ? "#{money(@listing.reserve_price_cents)} (#{@listing.reserve_met? ? "met" : "not met"})" : "None" %></dd>
+    <dt>Current price</dt><dd><%= money(@listing.current_price_cents) %></dd>
+    <dt>Bids</dt><dd><%= @listing.bids_count %></dd>
+    <dt>Ends</dt><dd><%= local_time(@listing.ends_at, format: :long) %> <%= status_badge(:finalizing, "finalizing") if @listing.finalizing? %></dd>
+    <dt>Published</dt><dd><%= local_time(@listing.published_at) %></dd>
+    <dt>Closed</dt><dd><%= local_time(@listing.closed_at) %></dd>
+    <dt>Winner</dt>
+    <dd>
+      <% if @listing.order %>
+        <%= link_to @listing.order.user.name, admin_user_path(@listing.order.user) %> ·
+        <%= link_to "Order ##{@listing.order.id}", admin_order_path(@listing.order) %> (<%= @listing.order.status.humanize %>)
+      <% else %>
+        None
+      <% end %>
+    </dd>
+  </dl>
+  <div class="photo-manage">
+    <% @listing.photos.each do |photo| %>
+      <%= image_tag url_for(photo), class: "gallery-thumb", alt: photo.filename.to_s %>
+    <% end %>
+  </div>
+</div>
+
+<h2>Description</h2>
+<%= simple_format(@listing.description) %>
+
+<h2>Bid history</h2>
+<% if @bids.any? %>
+  <table class="table">
+    <thead><tr><th>Bidder</th><th>Email</th><th>Amount</th><th>Time</th></tr></thead>
+    <tbody>
+      <% @bids.each do |bid| %>
+        <tr>
+          <td><%= link_to bid.user.name, admin_user_path(bid.user) %></td>
+          <td><%= bid.user.email_address %></td>
+          <td><%= money(bid.amount_cents) %><%= " (high bid)" if bid.id == @listing.high_bid_id %></td>
+          <td><%= local_time(bid.created_at) %></td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+<% else %>
+  <p class="muted">No bids.</p>
+<% end %>

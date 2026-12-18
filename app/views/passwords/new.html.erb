@@ -1,0 +1,9 @@
+<% content_for :title, "Forgot password" %>
+<div class="auth-card">
+  <h1>Forgot your password?</h1>
+  <%= form_with url: passwords_path, class: "stacked-form" do |form| %>
+    <%= form.label :email_address, "Email" %>
+    <%= form.email_field :email_address, required: true, autofocus: true, autocomplete: "username", value: params[:email_address] %>
+    <%= form.submit "Email reset instructions", class: "button" %>
+  <% end %>
+</div>

@@ -1,0 +1,10 @@
+<% content_for :title, "New API token" %>
+<h1>New API token</h1>
+<%= render "shared/errors", record: @api_token %>
+<%= form_with model: [ :admin, @api_token ], class: "stacked-form narrow" do |form| %>
+  <%= form.label :name, "Name (what it's for)" %>
+  <%= form.text_field :name, required: true %>
+  <%= label_tag "api_token_expires_in_days", "Expires in (days, blank = never)" %>
+  <%= number_field_tag "api_token[expires_in_days]", params.dig(:api_token, :expires_in_days), min: 1, id: "api_token_expires_in_days" %>
+  <%= form.submit "Create token", class: "button" %>
+<% end %>

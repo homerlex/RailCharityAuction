@@ -1,0 +1,5 @@
+The payment for order #<%= @order.id %> ("<%= @order.listing.title %>") is still unconfirmed after
+<%= Rails.configuration.x.payments.reconcile_limit %> automatic checks. Please settle it by hand
+(mark paid with the gateway reference, or mark not charged).
+
+Review it: <%= admin_order_url(@order) %>

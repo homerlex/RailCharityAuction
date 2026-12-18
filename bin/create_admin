@@ -1,0 +1,55 @@
+#!/usr/bin/env ruby
+# Creates an admin user, or promotes an existing user. See README "Admin user".
+#
+#   bin/create_admin --name "Jane Doe" --email jane@example.org
+#   echo "$PASSWORD" | bin/create_admin --name "Jane Doe" --email jane@example.org --password-from-stdin
+require "optparse"
+
+USAGE = <<~TEXT
+  Usage: bin/create_admin --name "Jane Doe" --email jane@example.org [--password-from-stdin]
+
+  Creates an admin with a random password (printed once; it must be changed at first sign-in),
+  or promotes the existing user with that email to admin.
+TEXT
+
+options = {}
+begin
+  OptionParser.new do |opts|
+    opts.banner = USAGE
+    opts.on("--name NAME", "Full name") { |v| options[:name] = v }
+    opts.on("--email EMAIL", "Email address") { |v| options[:email] = v }
+    opts.on("--password-from-stdin", "Read the password from stdin instead of generating one") { options[:stdin] = true }
+    opts.on("-h", "--help") { puts opts; exit 0 }
+  end.parse!(ARGV)
+rescue OptionParser::ParseError => e
+  warn e.message
+  warn USAGE
+  exit 64
+end
+
+if options[:email].to_s.strip.empty? || options[:name].to_s.strip.empty?
+  warn USAGE
+  exit 64
+end
+
+password = options[:stdin] ? $stdin.read.to_s.chomp : nil
+
+require_relative "../config/environment"
+
+begin
+  result = Admin::Creator.call(name: options[:name], email: options[:email], password: password)
+rescue Admin::Creator::InvalidInput => e
+  warn "Error: #{e.message}"
+  warn USAGE
+  exit 65
+end
+
+if result.created
+  puts "Created admin #{result.user.name} <#{result.user.email_address}>."
+  if result.password
+    puts "Temporary password (shown once): #{result.password}"
+    puts "They must change it at first sign-in."
+  end
+else
+  puts "#{result.user.email_address} already existed: promoted to admin."
+end

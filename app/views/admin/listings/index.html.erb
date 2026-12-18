@@ -1,0 +1,28 @@
+<% content_for :title, "Listings" %>
+<div class="page-head">
+  <h1>Listings</h1>
+  <%= link_to "New listing", new_admin_listing_path, class: "button" %>
+</div>
+<%= form_with url: admin_listings_path, method: :get, class: "filter-bar" do |form| %>
+  <%= form.search_field :q, value: params[:q], placeholder: "Search title or description", aria: { label: "Search" } %>
+  <%= form.select :status, Listing.statuses.keys.map { [ it.humanize, it ] }, { include_blank: "Any status", selected: params[:status] }, aria: { label: "Status" } %>
+  <%= form.select :category_id, Category.ordered.map { [ it.name, it.id ] }, { include_blank: "Any category", selected: params[:category_id] }, aria: { label: "Category" } %>
+  <%= form.submit "Filter", class: "button button-small", name: nil %>
+<% end %>
+<table class="table">
+  <thead><tr><th>ID</th><th>Title</th><th>Category</th><th>Status</th><th>Price</th><th>Bids</th><th>Ends</th></tr></thead>
+  <tbody>
+    <% @listings.each do |listing| %>
+      <tr id="<%= dom_id(listing) %>">
+        <td><%= listing.id %></td>
+        <td><%= link_to listing.title, admin_listing_path(listing) %></td>
+        <td><%= listing.category.name %></td>
+        <td><%= status_badge(listing.status) %> <%= status_badge(:finalizing, "finalizing") if listing.finalizing? %></td>
+        <td><%= money(listing.current_price_cents) %></td>
+        <td><%= listing.bids_count %></td>
+        <td><%= local_time(listing.ends_at) %></td>
+      </tr>
+    <% end %>
+  </tbody>
+</table>
+<%= render "shared/pagination", pagy: @pagy %>

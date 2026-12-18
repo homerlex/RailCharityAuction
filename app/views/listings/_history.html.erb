@@ -1,0 +1,17 @@
+<%# Broadcast to every viewer: bidder names are masked. %>
+<section id="<%= dom_id(listing, :history) %>" class="bid-history">
+  <h2>Bid history</h2>
+  <% bids = listing.bids.includes(:user).highest_first.limit(50) %>
+  <% if bids.any? %>
+    <table class="table">
+      <thead><tr><th>Bidder</th><th>Amount</th><th>Time</th></tr></thead>
+      <tbody>
+        <% bids.each do |bid| %>
+          <tr><td><%= bid.user.masked_name %></td><td><%= money(bid.amount_cents) %></td><td><%= local_time(bid.created_at) %></td></tr>
+        <% end %>
+      </tbody>
+    </table>
+  <% else %>
+    <p class="muted">No bids yet.</p>
+  <% end %>
+</section>

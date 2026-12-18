@@ -1,0 +1,73 @@
+require "application_system_test_case"
+
+class SignUpAndBidTest < ApplicationSystemTestCase
+  test "a bidder signs up, browses and bids" do
+    visit root_path
+    click_on "Sign up"
+    fill_in "Name", with: "Sam Signup"
+    fill_in "Email", with: "sam@example.com"
+    fill_in "Password", with: "password123"
+    fill_in "Repeat password", with: "password123"
+    click_button "Sign up"
+    assert_text "Welcome, Sam Signup"
+
+    click_on "Brass Table Lamp"
+    assert_selector "[data-testid=current-price]", text: "$10.00"
+    fill_in "Your bid (USD)", with: "15"
+    click_on "Place bid"
+    assert_text "Your bid of $15.00 was placed"
+    assert_selector "[data-testid=current-price]", text: "$15.00"
+    assert_selector "[data-testid=bid-count]", text: "1"
+    assert_text "You're the high bidder"
+  end
+
+  test "two sessions: live update, per-viewer banners, typed text survives the broadcast" do
+    listing = listings(:lamp)
+    sign_in(users(:alice))
+    visit listing_path(listing)
+    fill_in "Your bid (USD)", with: "12"
+    click_on "Place bid"
+    assert_text "You're the high bidder"
+
+    using_session(:bob) do
+      sign_in(users(:bob))
+      visit listing_path(listing)
+      assert_selector "[data-testid=current-price]", text: "$12.00"
+      fill_in "Your bid (USD)", with: "77.77"
+    end
+
+    # Someone else bids: Bob's open page updates live.
+    other = create_user(name: "Carol Cable")
+    place_bid(listing, other, 1_500)
+
+    using_session(:bob) do
+      assert_selector "[data-testid=current-price]", text: "$15.00"
+      assert_selector "[data-testid=bid-count]", text: "2"
+      assert_equal "77.77", find_field("Your bid (USD)").value, "typed text survives the broadcast"
+      assert_text "Minimum bid: $16.00"
+      assert_no_text "You're the high bidder"
+      click_on "Place bid"
+      assert_text "You're the high bidder"
+    end
+
+    assert_selector "[data-testid=current-price]", text: "$77.77"
+    assert_text "You've been outbid"
+  end
+
+  test "the countdown reaching zero hides the bid form" do
+    listing = create_listing(ends_at: 4.seconds.from_now)
+    sign_in(users(:alice))
+    visit listing_path(listing)
+    assert_selector "form.bid-form"
+    using_wait_time(10) do
+      assert_no_selector "form.bid-form"
+      assert_text "Ended, finalizing"
+    end
+  end
+
+  test "guests are asked to sign in to bid" do
+    visit listing_path(listings(:lamp))
+    click_on "Sign in to bid"
+    assert_selector "h1", text: "Sign in"
+  end
+end

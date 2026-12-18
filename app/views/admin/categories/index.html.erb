@@ -1,0 +1,23 @@
+<% content_for :title, "Categories" %>
+<div class="page-head">
+  <h1>Categories</h1>
+  <%= link_to "New category", new_admin_category_path, class: "button" %>
+</div>
+<table class="table">
+  <thead><tr><th>Position</th><th>Name</th><th>Slug</th><th>Listings</th><th></th></tr></thead>
+  <tbody>
+    <% @categories.each do |category| %>
+      <tr id="<%= dom_id(category) %>">
+        <td><%= category.position %></td>
+        <td><%= category.name %></td>
+        <td><code><%= category.slug %></code></td>
+        <td><%= category.listings_total %></td>
+        <td class="actions">
+          <%= link_to "Edit", edit_admin_category_path(category) %>
+          <%= button_to "Delete", admin_category_path(category), method: :delete, class: "link-button danger",
+                        form_class: "inline-form", data: { turbo_confirm: "Delete #{category.name}?" } %>
+        </td>
+      </tr>
+    <% end %>
+  </tbody>
+</table>

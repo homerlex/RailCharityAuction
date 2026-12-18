@@ -1,0 +1,89 @@
+<% content_for :title, "Shipment ##{@shipment.id}" %>
+<% order = @shipment.order %>
+<div class="page-head">
+  <h1>Shipment #<%= @shipment.id %> <%= status_badge(@shipment.status) %></h1>
+  <div class="actions">
+    <%= button_to "Request shipment", request_label_admin_shipment_path(@shipment), class: "button", form_class: "inline-form" if @shipment.pending? %>
+    <%= button_to "Retry", retry_admin_shipment_path(@shipment), class: "button", form_class: "inline-form" if @shipment.failed? %>
+    <%= button_to "Mark in transit", advance_admin_shipment_path(@shipment, to: "in_transit"), class: "button", form_class: "inline-form" if @shipment.label_created? %>
+    <%= button_to "Mark delivered", advance_admin_shipment_path(@shipment, to: "delivered"), class: "button", form_class: "inline-form" if @shipment.in_transit? %>
+  </div>
+</div>
+
+<% if @shipment.failed? %>
+  <div class="flash flash-alert">
+    Failed (<%= @shipment.last_error_kind %>): <%= @shipment.last_error %>.
+    <% if @shipment.last_error_permanent? %>
+      <%= @shipment.rotate_key_for_retry? ? "The address was edited, so Retry uses a new key (generation #{@shipment.key_generation + 1})." : "Fix the address below, then Retry with a new key." %>
+    <% else %>
+      Retry keeps the same key, so a label made by a lost response is recovered rather than duplicated.
+    <% end %>
+  </div>
+<% end %>
+
+<div class="detail-grid">
+  <dl class="details">
+    <dt>Order</dt><dd><%= link_to "##{order.id}", admin_order_path(order) %> · <%= order.listing.title %></dd>
+    <dt>Winner</dt><dd><%= order.user.name %> (<%= order.user.email_address %>)</dd>
+    <dt>Carrier</dt><dd><%= @shipment.carrier || "—" %></dd>
+    <dt>Tracking number</dt><dd><%= @shipment.tracking_number || "—" %></dd>
+    <dt>Idempotency key</dt><dd><code><%= @shipment.idempotency_key %></code> (generation <%= @shipment.key_generation %>)</dd>
+    <dt>Attempts</dt><dd><%= @shipment.attempts_count %> (sweeper re-enqueues: <%= @shipment.reconcile_count %>)</dd>
+    <dt>Requested</dt><dd><%= local_time(@shipment.requested_at) %></dd>
+    <dt>Shipped</dt><dd><%= local_time(@shipment.shipped_at) %></dd>
+    <dt>Delivered</dt><dd><%= local_time(@shipment.delivered_at) %></dd>
+    <% unless Rails.env.production? %>
+      <dt>Simulation</dt><dd><%= @shipment.effective_scenario %></dd>
+    <% end %>
+  </dl>
+  <div>
+    <h3>Shipping address</h3>
+    <% if @shipment.address_editable? %>
+      <%= form_with model: order, url: address_admin_shipment_path(@shipment), method: :patch, class: "stacked-form" do |form| %>
+        <%= form.label :ship_name, "Name" %><%= form.text_field :ship_name %>
+        <%= form.label :ship_line1, "Line 1" %><%= form.text_field :ship_line1 %>
+        <%= form.label :ship_line2, "Line 2" %><%= form.text_field :ship_line2 %>
+        <%= form.label :ship_city, "City" %><%= form.text_field :ship_city %>
+        <%= form.label :ship_region, "State" %><%= form.text_field :ship_region %>
+        <%= form.label :ship_postal_code, "ZIP" %><%= form.text_field :ship_postal_code %>
+        <%= form.label :ship_country, "Country" %><%= form.select :ship_country, Rails.configuration.x.shipping.allowed_countries %>
+        <%= form.submit "Save address", class: "button button-small" %>
+      <% end %>
+    <% else %>
+      <address>
+        <%= order.ship_name %><br><%= order.ship_line1 %><br>
+        <% if order.ship_line2.present? %><%= order.ship_line2 %><br><% end %>
+        <%= order.ship_city %>, <%= order.ship_region %> <%= order.ship_postal_code %><br><%= order.ship_country %>
+      </address>
+    <% end %>
+
+    <% unless Rails.env.production? %>
+      <h3>Simulation scenario</h3>
+      <%= form_with url: scenario_admin_shipment_path(@shipment), method: :patch, class: "inline-fields" do |form| %>
+        <%= form.select :simulate_scenario, Shipment::SCENARIOS, { include_blank: "Global default (#{Rails.configuration.x.shipping_stub.scenario})", selected: @shipment.simulate_scenario }, aria: { label: "Scenario" } %>
+        <%= form.submit "Set scenario", class: "button button-small" %>
+      <% end %>
+    <% end %>
+  </div>
+</div>
+
+<h2>Attempt timeline</h2>
+<% if @shipment.attempts.any? %>
+  <table class="table" id="shipment-attempts">
+    <thead><tr><th>#</th><th>Outcome</th><th>Key used</th><th>Duration</th><th>Error</th><th>At</th></tr></thead>
+    <tbody>
+      <% @shipment.attempts.each do |attempt| %>
+        <tr>
+          <td><%= attempt.attempt_number %></td>
+          <td><%= attempt.outcome ? status_badge(attempt.outcome) : status_badge(:running, "in progress") %></td>
+          <td><code><%= attempt.idempotency_key %></code></td>
+          <td><%= attempt.duration_ms ? "#{attempt.duration_ms} ms" : "—" %></td>
+          <td class="small"><%= attempt.error_message %></td>
+          <td><%= local_time(attempt.created_at) %></td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+<% else %>
+  <p class="muted">No calls to the shipping processor yet.</p>
+<% end %>

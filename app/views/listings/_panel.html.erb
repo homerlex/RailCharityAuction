@@ -1,0 +1,36 @@
+<%# Broadcast to every viewer: must look the same for everyone (no current_user here). %>
+<div id="<%= dom_id(listing, :panel) %>" class="price-panel" data-bid-status-target="panel"
+     data-high-bidder-id="<%= listing.high_bid&.user_id %>"
+     data-min-next-bid-cents="<%= listing.minimum_next_bid_cents %>"
+     data-min-next-bid="<%= money(listing.minimum_next_bid_cents) %>"
+     data-ends-at="<%= listing.ends_at.utc.iso8601 %>"
+     data-biddable="<%= listing.biddable? %>">
+  <div class="price-row">
+    <div>
+      <div class="muted small"><%= listing.has_bids? ? "Current bid" : "Starting price" %></div>
+      <div class="price-current" data-testid="current-price"><%= money(listing.current_price_cents) %></div>
+    </div>
+    <div>
+      <div class="muted small">Bids</div>
+      <div class="price-count" data-testid="bid-count"><%= listing.bids_count %></div>
+    </div>
+    <div>
+      <div class="muted small">Time left</div>
+      <% if listing.biddable? %>
+        <div class="countdown" data-controller="countdown"
+             data-countdown-remaining-seconds-value="<%= listing.remaining_seconds %>">
+          <span data-countdown-target="output"><%= time_left(listing) %></span>
+        </div>
+      <% elsif listing.finalizing? %>
+        <div class="countdown">Ended, finalizing</div>
+      <% else %>
+        <div class="countdown">Ended</div>
+      <% end %>
+    </div>
+  </div>
+  <div class="panel-meta small">
+    Starting price <%= money(listing.starting_price_cents) %> · Minimum increment <%= money(listing.min_increment_cents) %>
+    <% if listing.reserve? %> · <%= reserve_badge(listing) %><% end %>
+    <br>Ends <%= local_time(listing.ends_at, format: :long) %>
+  </div>
+</div>

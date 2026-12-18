@@ -9,7 +9,8 @@ driven by an async (stubbed) shipping processor. There is also a read-only admin
 Current state: a fresh Rails 8.1 app (PostgreSQL, Propshaft, importmap, Turbo/Stimulus,
 Solid Queue/Cache/Cable, Minitest + Capybara, jbuilder). The schema is empty, so there is nothing
 to migrate. CI (`.github/workflows/ci.yml`) runs scans, lint and unit tests. Commit `970c979`
-removed the system-test job, and it is re-added with the first system test (§12).
+removed the system-test job, and it is re-added with the first system test (§12). *(Done: CI now has
+`test`, `system-test` and a final `coverage` job.)*
 
 | Concern | Decision | Why |
 |---|---|---|
@@ -799,3 +800,34 @@ Phase 5, shipments and scenarios in Phase 6. Each of those phases updates the se
 - **Demo data (added after review):** `bin/seed_demo` / `Seeds::Demo`, 200 items by default across about 10 unevenly sized categories (multi-page, exactly one page, single item, empty), 50 bidders, every order and shipment status, deterministic, refuses production.
 - **README (added after review):** replaced in Phase 1 and updated in every phase with what was built. "README updated" is part of each phase's definition of done.
 - **Tests/CI:** coverage threshold rises by phase, SimpleCov set up for parallel workers, system-test CI job to be re-added, concurrency test setup spelled out, countdown anchored to the server, tests use fixtures instead of seeds.
+- **Implementation (2026-12-18):** all nine phases were built in one change. Where the code differs from or adds to the plan above:
+  - **Mailers:** `AuctionMailer` (outbid, won, not_won, listing_cancelled), `PaymentMailer` (receipt, failed),
+    `ShipmentMailer` (label_created, delivered) and `AdminMailer` (shipment_failed, payment_unresolved) replace the
+    single `OutbidMailer` named in §3.3.
+  - **Schema additions:** `shipments.address_updated_at` (compared with `last_attempted_at` to decide key rotation,
+    §6.5); `shipments.last_error_kind` also allows `stuck` (set by the sweeper cap, retried with the same key);
+    `stub_payment_charges.error_code`; `stub_shipping_records.tracking_number`/`carrier` are nullable because the stub
+    records **every** call under its key (needed for `call_count`, `flaky:N`, and for the conflict when an old key is
+    reused with an edited address). Orders also have a CHECK that `total_cents = amount_cents + shipping_cents`.
+  - **Shipping sweeper** also stamps `last_attempted_at` when it re-enqueues, so the same shipment isn't picked again
+    before the next cutoff.
+  - **Closed tab** lists sold/unsold listings plus active ones past `ends_at` ("Ended, finalizing").
+  - **Adapters:** `Payments::Gateway.current` and `Shipping::Processor.current` also accept an instance in
+    `config.x.payment_gateway` / `config.x.shipping_processor` (new, default `:stub`), used by tests to inject failures.
+  - **Extra config:** `shipping_stub.slow_ms`, `shipping.retry_attempts`, `shipping.stuck_after`,
+    `shipping.reconcile_limit`, `payments.reconcile_limit`, `payments.sweep_after`, plus env vars `APP_TIME_ZONE`,
+    `MAILER_FROM` (all in the README's Configuration section).
+  - **Databases:** development uses separate Solid Queue and Solid Cable databases (Solid Cable in development so
+    broadcasts from `bin/jobs` reach browsers); the test env has a Solid Queue database so Mission Control – Jobs can
+    render. Mission Control settings live in `config/application.rb` (the engine reads them before initializers) and
+    it always uses the `solid_queue` adapter.
+  - **Coverage:** threshold stored in `.coverage_minimum` (98% after this change). `bin/rails coverage:check` merges
+    result sets (`RESULTSETS` glob) with `SimpleCov.collate` and enforces it; CI's `coverage` job merges the `test` and
+    `system-test` results. `COVERAGE_CHECK=1` makes a plain test run enforce it too.
+  - **Admin listings:** drafts can also be deleted.
+  - **Demo seed:** at least 50 items; adds a `cancelled` order; Home & Garden is all 24 active items; non-active
+    listings go to the smaller categories first so Art & Collectibles keeps 3+ pages; emails, jobs and broadcasts are
+    discarded while seeding, and the shared demo password is hashed once (keeps 200 items under 30 s).
+  - **API:** rate limit is 300 requests per minute per token.
+  - **System tests:** a small workaround in `test/application_system_test_case.rb` for Capybara 3.40's Chrome session
+    reset, which current Chrome rejects; and Chrome's password-manager prompts are disabled.

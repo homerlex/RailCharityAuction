@@ -1,0 +1,52 @@
+<% content_for :title, @user.name %>
+<div class="page-head">
+  <h1><%= @user.name %> <%= status_badge(@user.role) %></h1>
+  <div class="actions">
+    <% if @user.admin? %>
+      <%= button_to "Demote to bidder", demote_admin_user_path(@user), class: "button button-secondary", form_class: "inline-form",
+                    data: { turbo_confirm: "Remove admin access from #{@user.name}?" } %>
+    <% else %>
+      <%= button_to "Promote to admin", promote_admin_user_path(@user), class: "button", form_class: "inline-form",
+                    data: { turbo_confirm: "Give #{@user.name} admin access?" } %>
+    <% end %>
+  </div>
+</div>
+<p><%= @user.email_address %> · joined <%= local_time(@user.created_at) %></p>
+
+<h2>Orders</h2>
+<% if @orders.any? %>
+  <table class="table">
+    <thead><tr><th>Order</th><th>Item</th><th>Total</th><th>Status</th><th>Shipment</th></tr></thead>
+    <tbody>
+      <% @orders.each do |order| %>
+        <tr>
+          <td><%= link_to "##{order.id}", admin_order_path(order) %></td>
+          <td><%= order.listing.title %></td>
+          <td><%= money(order.total_cents) %></td>
+          <td><%= status_badge(order.status) %></td>
+          <td><%= order.shipment&.status&.humanize || "—" %></td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+<% else %>
+  <p class="muted">No orders.</p>
+<% end %>
+
+<h2>Recent bids</h2>
+<% if @bids.any? %>
+  <table class="table">
+    <thead><tr><th>Item</th><th>Amount</th><th>Time</th></tr></thead>
+    <tbody>
+      <% @bids.each do |bid| %>
+        <tr>
+          <td><%= link_to bid.listing.title, admin_listing_path(bid.listing) %></td>
+          <td><%= money(bid.amount_cents) %></td>
+          <td><%= local_time(bid.created_at) %></td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+<% else %>
+  <p class="muted">No bids.</p>
+<% end %>

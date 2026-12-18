@@ -1,0 +1,58 @@
+lamp:
+  title: Brass Table Lamp
+  description: A vintage brass lamp. Works perfectly.
+  category: art
+  created_by: admin
+  starting_price_cents: 1000
+  min_increment_cents: 100
+  current_price_cents: 1000
+  ends_at: <%= 3.days.from_now.to_fs(:db) %>
+  published_at: <%= 1.day.ago.to_fs(:db) %>
+  status: active
+
+atlas:
+  title: Rare Atlas of 1890
+  description: Leather bound, signed by the publisher.
+  category: books
+  created_by: admin
+  starting_price_cents: 5000
+  min_increment_cents: 500
+  reserve_price_cents: 20000
+  current_price_cents: 5000
+  ends_at: <%= 5.days.from_now.to_fs(:db) %>
+  published_at: <%= 1.day.ago.to_fs(:db) %>
+  status: active
+
+draft_vase:
+  title: Hidden Draft Vase
+  description: Not published yet.
+  category: art
+  created_by: admin
+  starting_price_cents: 2000
+  min_increment_cents: 100
+  current_price_cents: 2000
+  ends_at: <%= 7.days.from_now.to_fs(:db) %>
+  status: draft
+
+cancelled_clock:
+  title: Cancelled Clock
+  description: Withdrawn by the donor.
+  category: art
+  created_by: admin
+  starting_price_cents: 2000
+  min_increment_cents: 100
+  current_price_cents: 2000
+  ends_at: <%= 7.days.from_now.to_fs(:db) %>
+  status: cancelled
+
+expired_print:
+  title: Expired Print Awaiting Close
+  description: Its close job hasn't run yet.
+  category: art
+  created_by: admin
+  starting_price_cents: 1500
+  min_increment_cents: 100
+  current_price_cents: 1500
+  ends_at: <%= 5.minutes.ago.to_fs(:db) %>
+  published_at: <%= 3.days.ago.to_fs(:db) %>
+  status: active

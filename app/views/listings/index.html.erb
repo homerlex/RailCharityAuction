@@ -1,0 +1,43 @@
+<% content_for :title, "Auctions" %>
+<div class="listings-layout">
+  <aside class="sidebar">
+    <h2 class="sidebar-title">Categories</h2>
+    <ul class="category-list">
+      <li><%= link_to "All categories", listings_path(tab: @tab, q: params[:q], sort: @sort), class: ("active" unless @category) %></li>
+      <% @categories.each do |category| %>
+        <li><%= link_to category.name, listings_path(tab: @tab, q: params[:q], sort: @sort, category: category.slug),
+                        class: ("active" if @category == category) %></li>
+      <% end %>
+    </ul>
+  </aside>
+
+  <section class="listings-main">
+    <div class="tabs" role="tablist">
+      <%= link_to "Active", listings_path(tab: "active", category: @category&.slug, q: params[:q], sort: @sort),
+                  class: [ "tab", ("active" if @tab == "active") ], role: "tab", aria: { selected: @tab == "active" } %>
+      <%= link_to "Closed", listings_path(tab: "closed", category: @category&.slug, q: params[:q], sort: @sort),
+                  class: [ "tab", ("active" if @tab == "closed") ], role: "tab", aria: { selected: @tab == "closed" } %>
+    </div>
+
+    <%= form_with url: listings_path, method: :get, class: "filter-bar", data: { turbo_action: "advance" } do |form| %>
+      <%= form.hidden_field :tab, value: @tab %>
+      <%= form.hidden_field :category, value: @category&.slug %>
+      <%= form.search_field :q, value: params[:q], placeholder: "Search auctions", aria: { label: "Search" } %>
+      <%= form.select :sort, [ [ "Ending soonest", "ending" ], [ "Newly listed", "newest" ],
+                               [ "Price: low to high", "price_asc" ], [ "Price: high to low", "price_desc" ] ],
+                      { selected: @sort, include_blank: (@tab == "closed" ? "Recently ended" : nil) }, aria: { label: "Sort" } %>
+      <%= form.submit "Search", class: "button button-small", name: nil %>
+    <% end %>
+
+    <% if @listings.any? %>
+      <div class="listing-grid">
+        <%= render partial: "listings/card", collection: @listings, as: :listing %>
+      </div>
+      <%= render "shared/pagination", pagy: @pagy %>
+    <% else %>
+      <div class="empty-state">
+        <p>No <%= @tab %> auctions<%= " in #{@category.name}" if @category %><%= " matching \"#{params[:q]}\"" if params[:q].present? %>.</p>
+      </div>
+    <% end %>
+  </section>
+</div>

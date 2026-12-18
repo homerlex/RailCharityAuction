@@ -1,0 +1,10 @@
+Hi <%= @order.user.name %>,
+
+Thank you! We received your payment for "<%= @order.listing.title %>".
+
+Winning bid: <%= Money.format(@order.amount_cents) %>
+Shipping:    <%= Money.format(@order.shipping_cents) %>
+Total paid:  <%= Money.format(@order.total_cents) %>
+Reference:   <%= @order.payment_reference %>
+
+We'll email you tracking details when your item ships. Track it any time: <%= my_activity_url %>

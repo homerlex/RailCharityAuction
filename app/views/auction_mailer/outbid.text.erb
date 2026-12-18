@@ -1,0 +1,5 @@
+Hi <%= @user.name %>,
+
+Someone outbid you on "<%= @listing.title %>". The current price is <%= Money.format(@listing.current_price_cents) %>.
+
+Bid again: <%= listing_url(@listing) %>

@@ -1,0 +1,45 @@
+<% content_for :title, @listing.title %>
+<%= turbo_stream_from @listing %>
+
+<div class="item-page" data-controller="bid-status" data-bid-status-has-bid-value="<%= @has_bid.present? %>"
+     data-action="countdown:ended->bid-status#ended">
+  <div class="item-gallery">
+    <% if @listing.photos.attached? %>
+      <% @listing.photos.each_with_index do |photo, index| %>
+        <%= image_tag url_for(photo), alt: "#{@listing.title} photo #{index + 1}", class: (index.zero? ? "gallery-main" : "gallery-thumb") %>
+      <% end %>
+    <% else %>
+      <%= listing_thumbnail(@listing, css_class: "gallery-main") %>
+    <% end %>
+  </div>
+
+  <div class="item-info">
+    <p class="muted"><%= link_to @listing.category.name, listings_path(category: @listing.category.slug) %></p>
+    <h1><%= @listing.title %></h1>
+    <div class="card-badges"><%= listing_state_badge(@listing) %></div>
+
+    <%= render "listings/panel", listing: @listing %>
+
+    <div class="bid-banner" data-bid-status-target="banner" hidden></div>
+
+    <% if @listing.biddable? %>
+      <% if current_user.nil? %>
+        <p><%= link_to "Sign in to bid", new_session_path, class: "button" %></p>
+      <% elsif current_user.admin? %>
+        <p class="muted">Admins can't bid.</p>
+      <% else %>
+        <%= render "listings/bid_form", listing: @listing %>
+      <% end %>
+    <% end %>
+    <p class="ended-note" data-bid-status-target="ended" <%= "hidden" if @listing.biddable? %>>
+      <% if @listing.finalizing? || @listing.biddable? %>Ended, finalizing<% else %>Bidding has closed.<% end %>
+    </p>
+  </div>
+</div>
+
+<section class="item-description">
+  <h2>Description</h2>
+  <%= simple_format(@listing.description) %>
+</section>
+
+<%= render "listings/history", listing: @listing %>

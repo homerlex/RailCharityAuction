@@ -1,0 +1,6 @@
+<% if pagy.pages > 1 %>
+  <div class="pagination-wrap">
+    <%== pagy_nav(pagy) %>
+    <span class="muted"><%= pagy_info(pagy) %></span>
+  </div>
+<% end %>

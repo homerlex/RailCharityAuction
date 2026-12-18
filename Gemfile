@@ -18,7 +18,7 @@ gem "stimulus-rails"
 gem "jbuilder"
 
 # Use Active Model has_secure_password [https://guides.rubyonrails.org/active_model_basics.html#securepassword]
-# gem "bcrypt", "~> 3.1.7"
+gem "bcrypt", "~> 3.1.7"
 
 # Windows does not include zoneinfo files, so bundle the tzinfo-data gem
 gem "tzinfo-data", platforms: %i[ windows jruby ]
@@ -65,4 +65,23 @@ group :test do
   # Use system testing [https://guides.rubyonrails.org/testing.html#system-testing]
   gem "capybara"
   gem "selenium-webdriver"
+end
+
+# Pagination for HTML and the admin API
+gem "pagy", "~> 9.3"
+# Solid Queue dashboard, mounted at /admin/jobs behind the admin check
+gem "mission_control-jobs"
+
+group :development, :test do
+  # Fake names/text for the demo seed script (bin/seed_demo)
+  gem "faker"
+end
+
+group :development do
+  # Browse sent emails at /letter_opener
+  gem "letter_opener_web"
+end
+
+group :test do
+  gem "simplecov", require: false
 end

@@ -179,9 +179,13 @@ with the same address always returns the same label; the same key with a differe
 `idempotency_conflict`. An admin can **Retry** a failed shipment:
 
 - after timeouts/temporary errors: the **same** key, so a label made by a lost response is recovered, not duplicated;
-- after a permanent failure **and an address edit** (address editing is allowed while `pending` or `failed`):
-  a **new** key (`-g2`, `-g3`, …);
+- after a permanent failure **and an address edit**: a **new** key (`-g2`, `-g3`, …);
 - after a permanent failure without an address edit: the same key (it will fail the same way).
+
+The address can be edited only while the shipment is `pending` or after a **permanent** failure. After a
+timeout, temporary error or stuck request the provider may already have a label for the old address under the
+current key, so retry first; if that ends in a permanent failure, the address can then be fixed. Overlapping
+calls with the same key get the same label from the stub.
 
 **Stuck shipments.** `Shipping::ReconcileJob` runs every 10 minutes and re-queues shipments still `requested`
 30 minutes after their last attempt. After 3 such re-queues the shipment is marked `failed` ("stuck, reconcile
@@ -200,7 +204,9 @@ Admins see **Back office** in the header (`/admin`):
 - **Categories:** create, edit, delete (blocked while the category has listings).
 - **Orders:** filter by status; see payment attempts and the address; cancel an unpaid order; settle a stuck
   payment by hand; **mark refunded** (paid orders, note required; the refund itself happens in the gateway,
-  outside the app; a shipment without a label is cancelled).
+  outside the app; a shipment without a label, whether pending, requested or failed, is cancelled and its queued
+  label job does nothing). If the label request was already in flight, the label it returns is kept on the
+  cancelled shipment, flagged on the shipment page, and admins are emailed to void it with the carrier.
 - **Shipments:** request, retry, edit address, mark in transit / delivered, choose a simulation scenario,
   attempt timeline with keys.
 - **Users:** search, view bids and orders, promote/demote admins.

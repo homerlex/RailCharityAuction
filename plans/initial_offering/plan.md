@@ -369,6 +369,9 @@ end
 - The same key with a **different payload** (e.g. an edited address) raises
   `IdempotencyConflictError`, as real providers do. This is why the key changes after an address
   edit (§6.5).
+- Calls with the same key are atomic: the record is locked while the call checks for a label and issues
+  one, so two overlapping calls get the same label (the second waits and replays it). Errors the scenario
+  simulates are raised after the lock is released, so the call count and any label stay recorded.
 
 ### 6.3 Simulation scenarios
 Chosen per shipment (back office dropdown, hidden in production) or globally through
@@ -400,13 +403,16 @@ class Shipping::RequestLabelJob < ApplicationJob
 
   def perform(shipment_id)
     shipment = Shipment.find(shipment_id)
-    return if shipment.tracking_number.present? || !shipment.requested?   # idempotent guard
-    attempt = shipment.record_attempt!                                    # attempts_count += 1, last_attempted_at, key used
+    attempt = shipment.record_attempt!   # under the lock: nil unless requested with no label (idempotent guard;
+    return unless attempt                # also skips a shipment cancelled by a refund). Else count + log the key.
     result  = processor.create_shipment(idempotency_key: shipment.idempotency_key,
                                         address: shipment.address, parcel: shipment.parcel)
     shipment.with_lock do
-      next if shipment.tracking_number.present?                           # lost a race: do nothing
-      shipment.label_created!(tracking_number: result.tracking_number, carrier: result.carrier)
+      if shipment.requested? && shipment.tracking_number.blank?
+        shipment.label_created!(tracking_number: result.tracking_number, carrier: result.carrier)
+      elsif shipment.cancelled? && shipment.tracking_number.blank?    # refunded during the call (§7)
+        shipment.update!(tracking_number: ..., carrier: ...)           # keep it; admins alerted to void it
+      end                                                              # else lost a race: do nothing
     end
     attempt.finish!(result.duplicate ? :duplicate : :success, result)
   rescue Shipping::TimeoutError, Shipping::TransientError => e
@@ -435,6 +441,12 @@ Admins can retry a `failed` shipment (it moves back to `requested` and is enqueu
 - **Last failure was permanent (e.g. invalid address) and the admin edited the address:** **new key**
   (`key_generation += 1` → `shipment-<id>-g2`). A permanent rejection means no remote record exists,
   so a fresh key is safe, and the old key with a new payload would conflict anyway.
+- **When the address can be edited:** only while `pending` (never sent) or after a **permanent** failure,
+  the only case where the key rotates. After a timeout, temporary error or stuck request the provider may
+  already hold a label for the old address under the current key, so the retry must resend the same
+  payload; editing would cause an `idempotency_conflict` on that key. If the same-key retry ends in a
+  permanent failure, the address can then be fixed and retried with a new key. Edits lock the order, then
+  the shipment, and check this against the current status.
 - **Permanent failure, address not edited:** retry is allowed with the same key, and the stub fails again the same way.
 
 ### 6.6 Stuck-shipment sweeper
@@ -461,10 +473,15 @@ A recurring `Shipping::ReconcileJob` (every 10 minutes) looks only at shipment r
   - Cancel an unpaid order (v1 does not move to the second-highest bidder).
   - Settle a stuck `payment_pending` order by hand: mark paid (enter the reference) or mark not charged.
   - **Mark refunded** (paid orders only): requires a note, sets `refunded_at`/`refunded_by`, and cancels
-    the shipment if no label exists yet. *The refund itself happens outside the app; there are no gateway refunds in v1.* This is the resolution path for an order whose shipment can't be fulfilled.
+    the shipment if no label exists yet (`pending`, `requested` or `failed`). *The refund itself happens outside the app; there are no gateway refunds in v1.* This is the resolution path for an order whose shipment can't be fulfilled.
+    The refund locks the order, then the shipment, and decides from the shipment's current state. A queued label
+    job then finds the shipment cancelled and makes no call. If the job's processor call is already in flight, the
+    label it returns is stored on the cancelled shipment (status stays `cancelled`), the shipment page flags it,
+    and admins are emailed to void it with the carrier. A label made by a call whose response was lost
+    (`timeout_after_commit`) after a refund isn't detected: the processor has no lookup in v1.
 - **Shipments**: list filtered by status. Detail page has an attempt timeline (with the key used for
   each attempt), a "Request shipment" button, a "Retry" button on failed shipments (key rules from §6.5),
-  address editing (only while `pending` or `failed`), status transitions (in transit, delivered),
+  address editing (only while `pending`, or `failed` after a permanent failure: §6.5), status transitions (in transit, delivered),
   and the scenario dropdown (non-production).
 - **Users**: list and search, view a user's bids and orders. Promote or demote admin (cannot demote yourself or the last admin).
 - **API tokens**: create (the plain token is shown once), list, and revoke.
@@ -511,7 +528,7 @@ not part of v1.)*
 - Outbid, auction won (with pay link), auction not won (covers "reserve not met"), listing cancelled,
   payment receipt, payment failed / not charged, shipment label created (tracking), delivered.
 - Admin alerts: shipment permanently failed or retries exhausted, shipment reconcile limit reached,
-  payment still unknown after reconcile limit.
+  payment still unknown after reconcile limit, shipping label created after the shipment was cancelled (§7).
 - Dev: `letter_opener_web` at `/letter_opener`.
 
 ---
@@ -852,3 +869,16 @@ Phase 5, shipments and scenarios in Phase 6. Each of those phases updates the se
   - **Interrupted payments recover (§5).** Stale `pending` attempts are swept to `unknown` and reconciled by their
     original key; manual settle accepts them too. Before, nothing ever looked at them and the order stayed
     `payment_pending` for good.
+- **Review fixes, RCA-10 (2026-12-18):** refunds and shipping labels are coordinated (§6.4, §7). A refund now also
+  cancels a `requested` shipment (new transition `requested → cancelled`); before, only `pending`/`failed` ones were
+  cancelled and the queued job still created a label for a refunded order. The refund locks order then shipment and
+  checks the shipment's current state. The label job checks the state under the shipment lock before calling, and a
+  label that comes back after a refund is kept on the cancelled shipment, flagged on its page, and emailed to admins
+  (`AdminMailer#label_after_cancellation`) to void with the carrier.
+- **Review fixes, RCA-11 (2026-12-18):** shipping retry and idempotency (§6.2, §6.5, §7).
+  - **Address edits only when the key will rotate.** §7 allowed editing on any `failed` shipment, but §6.5 rotates
+    the key only after a permanent failure, so an edit after a timeout sent a new address under the old key, got an
+    `idempotency_conflict`, and the shipment stayed failed. Editing is now allowed only while `pending` or after a
+    permanent failure, under the order and shipment locks.
+  - **Stub label issuance is atomic per key.** Two overlapping same-key calls could both see "no label" and issue
+    different labels; the stub now locks its record for the check and the issue.

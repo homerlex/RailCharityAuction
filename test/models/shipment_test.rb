@@ -36,6 +36,15 @@ class ShipmentTest < ActiveSupport::TestCase
     assert @shipment.last_attempted_at
   end
 
+  test "record_attempt! logs nothing unless the shipment is requested without a label" do
+    assert_nil @shipment.record_attempt!
+    @shipment.request!
+    @shipment.transition_to!(:cancelled)
+    assert_nil @shipment.record_attempt!
+    assert_equal 0, @shipment.reload.attempts_count
+    assert_empty @shipment.attempts
+  end
+
   test "retry keeps the key after timeouts" do
     @shipment.request!
     @shipment.record_attempt!
@@ -70,6 +79,27 @@ class ShipmentTest < ActiveSupport::TestCase
     assert_raises(ActiveRecord::RecordInvalid) { @shipment.update_address!(ship_country: "FR") }
     @shipment.request!
     assert_raises(StateMachine::InvalidTransition) { @shipment.update_address!(ship_city: "Nope") }
+  end
+
+  test "after a timeout, transient or stuck failure the address is locked; after a permanent one it can change" do
+    @shipment.request!
+    @shipment.record_attempt!
+    %i[timeout transient stuck].each do |kind|
+      @shipment.update_columns(status: "failed", last_error_kind: kind.to_s)
+      assert_not @shipment.reload.address_editable?, kind
+      assert_raises(StateMachine::InvalidTransition) { @shipment.update_address!(ship_line1: "Changed") }
+    end
+    assert_not_equal "Changed", @shipment.order.reload.ship_line1
+
+    @shipment.update_columns(last_error_kind: "permanent")
+    @shipment.reload.update_address!(ship_line1: "Changed")
+    assert_equal "Changed", @shipment.order.reload.ship_line1
+  end
+
+  test "an invalid address leaves the order clean, so a corrected one can be saved next" do
+    assert_raises(ActiveRecord::RecordInvalid) { @shipment.update_address!(ship_country: "FR") }
+    @shipment.update_address!(ship_city: "Ogdenville")
+    assert_equal "Ogdenville", @shipment.order.reload.ship_city
   end
 
   test "stuck scope uses requested_at or last_attempted_at against the cutoff" do

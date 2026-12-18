@@ -40,6 +40,10 @@ module ActiveSupport
     include FactoryHelper
     include ActiveJob::TestHelper
     include ActionMailer::TestHelper
+    # turbo-rails only adds this once Action Cable has loaded, which depends on which test a parallel
+    # worker runs first; include it explicitly so assert_turbo_stream_broadcasts is always there.
+    require "turbo/broadcastable/test_helper"
+    include Turbo::Broadcastable::TestHelper
 
     setup { Rails.configuration.x.rate_limit_store.clear }
   end

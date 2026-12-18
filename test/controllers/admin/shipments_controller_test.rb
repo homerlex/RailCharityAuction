@@ -27,6 +27,14 @@ class Admin::ShipmentsControllerTest < ActionDispatch::IntegrationTest
     assert flash[:alert]
   end
 
+  test "a label created after cancellation is flagged on the shipment page" do
+    @shipment.request!
+    @shipment.transition_to!(:cancelled)
+    @shipment.update!(tracking_number: "LATE-1", carrier: "UPS")
+    get admin_shipment_path(@shipment)
+    assert_select ".flash-alert", text: /LATE-1.*Void it with the carrier/m
+  end
+
   test "status transitions: in transit then delivered fulfils the order and emails the winner" do
     @shipment.request!
     @shipment.label_created!(tracking_number: "TRK1", carrier: "UPS")
@@ -67,5 +75,17 @@ class Admin::ShipmentsControllerTest < ActionDispatch::IntegrationTest
     assert flash[:alert]
     post retry_admin_shipment_path(@shipment)
     assert flash[:alert]
+  end
+
+  test "the address can't be edited after a timeout failure" do
+    @shipment.request!
+    @shipment.mark_failed!(message: "timed out", kind: :timeout)
+    get admin_shipment_path(@shipment)
+    assert_select "form[action='#{address_admin_shipment_path(@shipment)}']", count: 0
+    assert_select ".flash-alert", text: /can't be changed until the provider has rejected it/
+
+    patch address_admin_shipment_path(@shipment), params: { order: { ship_line1: "Sneaky Rd" } }
+    assert_match(/permanent failure/, flash[:alert])
+    assert_not_equal "Sneaky Rd", @shipment.order.reload.ship_line1
   end
 end

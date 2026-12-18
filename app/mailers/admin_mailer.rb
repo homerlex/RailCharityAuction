@@ -6,6 +6,11 @@ class AdminMailer < ApplicationMailer
     mail to: admin_emails, subject: "[Admin] Shipment ##{shipment.id} failed (#{kind.humanize.downcase})"
   end
 
+  def label_after_cancellation(shipment)
+    @shipment = shipment
+    mail to: admin_emails, subject: "[Admin] Shipment ##{shipment.id}: label created after cancellation, void it"
+  end
+
   def payment_unresolved(order)
     @order = order
     mail to: admin_emails, subject: "[Admin] Payment for order ##{order.id} still unconfirmed"

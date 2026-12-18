@@ -16,7 +16,7 @@ class Shipment < ApplicationRecord
        prefix: :last_error, validate: { allow_nil: true }
 
   transitions pending: %w[requested cancelled],
-              requested: %w[label_created failed],
+              requested: %w[label_created failed cancelled],
               failed: %w[requested cancelled],
               label_created: %w[in_transit],
               in_transit: %w[delivered]
@@ -35,15 +35,27 @@ class Shipment < ApplicationRecord
 
   def address = order.processor_address
   def parcel = Rails.configuration.x.shipping.default_parcel
-  def address_editable? = pending? || failed?
+  # The address can change before the first request, or after a permanent failure (the provider
+  # rejected the request, so no label exists, and the next retry uses a new key: see
+  # rotate_key_for_retry?). Not after a timeout or a stuck request: the provider may already hold a
+  # label for the old address under the current key, so the retry must resend the same payload.
+  def address_editable? = pending? || (failed? && last_error_permanent?)
+
+  # A label the processor made after the shipment was cancelled (refund during the call): it must be
+  # voided with the carrier by hand.
+  def label_after_cancellation? = cancelled? && tracking_number.present?
 
   def request!(at: Time.current)
     transition_to!(:requested, requested_at: at)
   end
 
-  # Logs a call to the processor before it is made: one shipment_attempts row per call.
+  # Logs a call to the processor before it is made: one shipment_attempts row per call. Returns nil
+  # (and logs nothing) unless the shipment is still requested without a label, e.g. after a refund
+  # cancelled it while the job was queued.
   def record_attempt!(at: Time.current)
     with_lock do
+      next unless requested? && tracking_number.blank?
+
       update!(attempts_count: attempts_count + 1, last_attempted_at: at)
       attempts.create!(attempt_number: attempts_count, idempotency_key: idempotency_key)
     end
@@ -87,14 +99,22 @@ class Shipment < ApplicationRecord
     end
   end
 
+  # Locks order then shipment (the lock order) and checks editability against the current status.
   def update_address!(attributes)
-    raise InvalidTransition, "address can only change while pending or failed" unless address_editable?
+    shipping_order = order
+    shipping_order.with_lock do
+      lock!
+      unless address_editable?
+        raise InvalidTransition, "the address can only change before the shipment is requested, or after a permanent failure"
+      end
 
-    transaction do
-      order.assign_attributes(attributes.to_h.stringify_keys.slice(*Order::ADDRESS_FIELDS.map(&:to_s)))
-      order.save!(context: :checkout)
+      shipping_order.assign_attributes(attributes.to_h.stringify_keys.slice(*Order::ADDRESS_FIELDS.map(&:to_s)))
+      shipping_order.save!(context: :checkout)
       update!(address_updated_at: Time.current)
     end
+  rescue ActiveRecord::RecordInvalid
+    shipping_order.restore_attributes # leave the order clean so it can be locked again
+    raise
   end
 
   def effective_scenario

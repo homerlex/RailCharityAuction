@@ -46,6 +46,18 @@ module Payments
       end
     end
 
+    # The call was cut off before its result was recorded (process died): the gateway may or may
+    # not have charged, so the attempt becomes unknown and is reconciled like a timeout.
+    def abandoned(attempt)
+      attempt.order.with_lock do
+        attempt.reload
+        next unless attempt.pending?
+
+        attempt.transition_to!(:unknown, error_message: "No result was recorded for this attempt (interrupted)",
+                                         response: { "error" => "abandoned" })
+      end
+    end
+
     def not_charged(attempt, note: nil)
       changed = false
       attempt.order.with_lock do

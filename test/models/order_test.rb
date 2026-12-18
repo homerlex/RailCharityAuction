@@ -19,6 +19,16 @@ class OrderTest < ActiveSupport::TestCase
     assert_raises(StateMachine::InvalidTransition) { @order.transition_to!(:payment_pending) }
   end
 
+  test "transitions check the status in the database, not a stale copy" do
+    @order.transition_to!(:cancelled)
+    stale = Order.find(@order.id)
+    stale.status = "awaiting_payment"
+    stale.clear_changes_information # what a copy loaded before the cancel would hold
+
+    assert_raises(StateMachine::InvalidTransition) { stale.transition_to!(:payment_pending) }
+    assert_predicate @order.reload, :cancelled?
+  end
+
   test "checkout validation requires an address in an allowed country" do
     @order.assign_attributes(FactoryHelper::ADDRESS.merge(ship_country: "CA"))
     assert_not @order.valid?(:checkout)

@@ -90,6 +90,73 @@ class PaymentsReconcileTest < ActiveSupport::TestCase
     end
   end
 
+  # Stands in for the process dying around the gateway call: the error isn't one Charge handles,
+  # so nothing is recorded and the attempt is left `pending`.
+  class ProcessKilled < StandardError; end
+
+  def pay_and_die(order, charge_first:, card: "4242424242424242")
+    gateway = Class.new(Payments::StubGateway) do
+      define_method(:charge) do |**args|
+        super(**args) if charge_first
+        raise ProcessKilled, "killed"
+      end
+    end.new
+    assert_raises(ProcessKilled) do
+      Payments::Charge.call(order: order, source_token: card, form_token: SecureRandom.uuid,
+                            address: FactoryHelper::ADDRESS, gateway: gateway)
+    end
+    order.payment_attempts.sole.tap { |attempt| assert_predicate attempt, :pending? }
+  end
+
+  test "interrupted after the gateway charged: the sweep reconciles it to paid, with one remote charge" do
+    attempt = pay_and_die(@order, charge_first: true)
+    assert_predicate @order.reload, :payment_pending?
+
+    travel 16.minutes do
+      Payments::SweepUnknownJob.perform_now
+      assert_predicate attempt.reload, :unknown?
+      assert_match(/interrupted/, attempt.error_message)
+      perform_enqueued_jobs(only: Payments::ReconcileJob)
+    end
+    assert_predicate attempt.reload, :succeeded?
+    assert_predicate @order.reload, :paid?
+    assert_equal 1, StubPaymentCharge.where(idempotency_key: attempt.idempotency_key).count
+  end
+
+  test "interrupted before the gateway charged: the sweep marks it not charged and the winner can pay again" do
+    attempt = pay_and_die(@order, charge_first: false)
+
+    travel 16.minutes do
+      Payments::SweepUnknownJob.perform_now
+      perform_enqueued_jobs(only: Payments::ReconcileJob)
+    end
+    assert_predicate attempt.reload, :not_charged?
+    assert_predicate @order.reload, :payment_failed?
+    assert pay_order(@order).succeeded?
+  end
+
+  test "the sweep leaves a recent pending attempt alone (its call may still be running)" do
+    attempt = pay_and_die(@order, charge_first: true)
+    clear_enqueued_jobs
+    travel 5.minutes do
+      Payments::SweepUnknownJob.perform_now
+    end
+    assert_predicate attempt.reload, :pending?
+    assert_no_enqueued_jobs(only: Payments::ReconcileJob)
+  end
+
+  test "manual settle works on an interrupted attempt, but not on one that may still be running" do
+    attempt = pay_and_die(@order, charge_first: true)
+    assert_raises(Payments::ManualSettle::Error) { Payments::ManualSettle.mark_paid(@order.reload, reference: "ch_x") }
+    assert_predicate attempt.reload, :pending?
+
+    travel 16.minutes do
+      Payments::ManualSettle.mark_paid(@order.reload, reference: "ch_manual_2")
+    end
+    assert_predicate attempt.reload, :succeeded?
+    assert_predicate @order.reload, :paid?
+  end
+
   test "manual settle: mark paid with a reference, or mark not charged" do
     pay_order(@order, card: "4000000000000119")
     assert_raises(Payments::ManualSettle::Error) { Payments::ManualSettle.mark_paid(@order, reference: " ") }

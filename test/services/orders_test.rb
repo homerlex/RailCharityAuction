@@ -21,6 +21,34 @@ class OrdersServicesTest < ActiveSupport::TestCase
     assert_predicate order.shipment, :cancelled?
   end
 
+  test "marking delivered after a refund (from a page loaded before it) keeps the refund" do
+    order = create_paid_order
+    order.shipment.request!
+    order.shipment.label_created!(tracking_number: "T-2", carrier: "UPS")
+    order.shipment.mark_in_transit!
+    # Admin A loads the shipment page, as the controller does (order preloaded).
+    stale_shipment = Shipment.includes(:order).find(order.shipment.id)
+    assert_predicate stale_shipment.order, :paid?
+
+    Orders::Refund.call(Order.find(order.id), by: users(:admin), note: "Refunded") # admin B
+    stale_shipment.mark_delivered!
+
+    assert_predicate stale_shipment.reload, :delivered?
+    order.reload
+    assert_predicate order, :refunded?
+    assert order.refunded_at
+    assert_not_includes Order.counted_as_raised, order
+  end
+
+  test "marking delivered fulfils a paid order" do
+    order = create_paid_order
+    order.shipment.request!
+    order.shipment.label_created!(tracking_number: "T-3", carrier: "UPS")
+    order.shipment.mark_in_transit!
+    order.shipment.mark_delivered!
+    assert_predicate order.reload, :fulfilled?
+  end
+
   test "refund keeps a shipment that already has a label" do
     order = create_paid_order
     order.shipment.request!

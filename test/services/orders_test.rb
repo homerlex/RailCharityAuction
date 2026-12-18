@@ -31,7 +31,7 @@ class OrdersServicesTest < ActiveSupport::TestCase
     assert_predicate stale_shipment.order, :paid?
 
     Orders::Refund.call(Order.find(order.id), by: users(:admin), note: "Refunded") # admin B
-    stale_shipment.mark_delivered!
+    Shipping::Deliver.call(stale_shipment)
 
     assert_predicate stale_shipment.reload, :delivered?
     order.reload
@@ -45,7 +45,7 @@ class OrdersServicesTest < ActiveSupport::TestCase
     order.shipment.request!
     order.shipment.label_created!(tracking_number: "T-3", carrier: "UPS")
     order.shipment.mark_in_transit!
-    order.shipment.mark_delivered!
+    Shipping::Deliver.call(order.shipment)
     assert_predicate order.reload, :fulfilled?
   end
 

@@ -36,6 +36,11 @@ class Order < ApplicationRecord
 
   scope :awaiting_payment_or_failed, -> { where(status: PAYABLE_STATUSES) }
   scope :counted_as_raised, -> { where(status: %w[paid fulfilled]) }
+  # payment_pending with an unknown attempt that has used up its automatic reconcile tries.
+  scope :needing_payment_attention, -> {
+    payment_pending.where(id: PaymentAttempt.unknown
+      .where(reconcile_count: Rails.configuration.x.payments.reconcile_limit..).select(:order_id))
+  }
 
   def payable? = PAYABLE_STATUSES.include?(status)
 
@@ -50,7 +55,5 @@ class Order < ApplicationRecord
   def latest_payment_attempt = payment_attempts.last
 
   # An unknown payment that has used up its automatic reconcile tries and needs an admin.
-  def needs_payment_attention?
-    payment_pending? && payment_attempts.unknown.where(reconcile_count: Rails.configuration.x.payments.reconcile_limit..).exists?
-  end
+  def needs_payment_attention? = payment_pending? && self.class.needing_payment_attention.exists?(id)
 end

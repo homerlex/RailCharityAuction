@@ -353,7 +353,7 @@ module Seeds
           log_attempt(shipment, :success, nil)
           shipment.label_created!(tracking_number: "STUB#{SecureRandom.alphanumeric(14).upcase}", carrier: %w[USPS UPS FedEx].sample(random: @rng))
           shipment.mark_in_transit!(at: 1.day.ago) if %i[ship_in_transit ship_delivered].include?(outcome)
-          shipment.mark_delivered! if outcome == :ship_delivered
+          Shipping::Deliver.call(shipment) if outcome == :ship_delivered
         end
       end
 

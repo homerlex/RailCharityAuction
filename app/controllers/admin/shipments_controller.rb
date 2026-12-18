@@ -28,9 +28,7 @@ module Admin
     def advance
       case params[:to]
       when "in_transit" then @shipment.mark_in_transit!
-      when "delivered"
-        @shipment.mark_delivered!
-        ShipmentMailer.delivered(@shipment).deliver_later
+      when "delivered" then Shipping::Deliver.call(@shipment)
       else raise StateMachine::InvalidTransition, "Unknown status"
       end
       redirect_to admin_shipment_path(@shipment), notice: "Shipment marked #{params[:to].humanize.downcase}."
@@ -39,7 +37,7 @@ module Admin
     end
 
     def address
-      @shipment.update_address!(params.expect(order: Order::ADDRESS_FIELDS))
+      Shipping::UpdateAddress.call(@shipment, params.expect(order: Order::ADDRESS_FIELDS))
       redirect_to admin_shipment_path(@shipment), notice: "Address updated."
     rescue StateMachine::InvalidTransition, ActiveRecord::RecordInvalid => e
       redirect_to admin_shipment_path(@shipment), alert: e.message

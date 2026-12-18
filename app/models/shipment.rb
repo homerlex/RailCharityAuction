@@ -1,3 +1,6 @@
+# A shipment's state, its single-row transitions and read-only rules. Workflows that lock the order
+# too, send mail or enqueue jobs live in app/services/shipping (Request, UpdateAddress, Deliver,
+# MarkFailed, CreateForOrder).
 class Shipment < ApplicationRecord
   include StateMachine
 
@@ -27,6 +30,8 @@ class Shipment < ApplicationRecord
   before_validation { self.simulate_scenario = simulate_scenario.presence }
   after_create :assign_idempotency_key
 
+  # Paid but no label yet (shown as "awaiting shipment").
+  scope :awaiting_label, -> { where(status: %w[pending requested]) }
   scope :stuck, ->(cutoff = Rails.configuration.x.shipping.stuck_after.ago) {
     requested.where("COALESCE(shipments.last_attempted_at, shipments.requested_at) < ?", cutoff)
   }
@@ -72,54 +77,15 @@ class Shipment < ApplicationRecord
 
   def mark_in_transit!(at: Time.current) = transition_to!(:in_transit, shipped_at: at)
 
-  # Locks the order first (lock order: order -> shipment) so its status is current: a refunded
-  # order stays refunded, and only a paid one becomes fulfilled.
-  def mark_delivered!(at: Time.current)
-    paid_order = order
-    paid_order.with_lock do
-      transition_to!(:delivered, delivered_at: at)
-      paid_order.transition_to!(:fulfilled) if paid_order.paid?
-    end
-  end
-
   def mark_failed!(message:, kind:)
     transition_to!(:failed, last_error: message, last_error_kind: kind)
   end
 
   # The key changes only after a permanent failure plus an address edit since the last call (plan §6.5).
+  # Used by Shipping::Request.retry and shown on the shipment page.
   def rotate_key_for_retry?
     failed? && last_error_permanent? && address_updated_at.present? &&
       (last_attempted_at.nil? || address_updated_at > last_attempted_at)
-  end
-
-  def retry!(at: Time.current)
-    with_lock do
-      raise InvalidTransition, "only failed shipments can be retried" unless failed?
-
-      key = {}
-      if rotate_key_for_retry?
-        key = { key_generation: key_generation + 1, idempotency_key: self.class.key_for(id, key_generation + 1) }
-      end
-      transition_to!(:requested, requested_at: at, reconcile_count: 0, **key)
-    end
-  end
-
-  # Locks order then shipment (the lock order) and checks editability against the current status.
-  def update_address!(attributes)
-    shipping_order = order
-    shipping_order.with_lock do
-      lock!
-      unless address_editable?
-        raise InvalidTransition, "the address can only change before the shipment is requested, or after a permanent failure"
-      end
-
-      shipping_order.assign_attributes(attributes.to_h.stringify_keys.slice(*Order::ADDRESS_FIELDS.map(&:to_s)))
-      shipping_order.save!(context: :checkout)
-      update!(address_updated_at: Time.current)
-    end
-  rescue ActiveRecord::RecordInvalid
-    shipping_order.restore_attributes # leave the order clean so it can be locked again
-    raise
   end
 
   def effective_scenario

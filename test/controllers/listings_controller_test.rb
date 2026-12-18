@@ -85,6 +85,7 @@ class ListingsControllerTest < ActionDispatch::IntegrationTest
     get listing_path(listing)
     assert_select ".badge-reserve-not-met", text: "Reserve not met"
     assert_select "#panel_listing_#{listing.id}[data-reserve-met='false']"
+    assert_select "#panel_listing_#{listing.id}[data-status='active']"
     assert_not_includes response.body, "$200.00"
     assert_not_includes response.body, "<script>alert(1)</script>"
   end

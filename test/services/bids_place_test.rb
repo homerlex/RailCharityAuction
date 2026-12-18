@@ -34,9 +34,32 @@ class BidsPlaceTest < ActiveSupport::TestCase
     assert_raises(Bids::Place::AdminBid) { place_bid(@listing, users(:admin), 5_000) }
   end
 
-  test "the high bidder can't outbid themselves" do
+  test "the high bidder can't outbid themselves when there is no reserve" do
     place_bid(@listing, users(:alice), 1_000)
     assert_raises(Bids::Place::AlreadyHigh) { place_bid(@listing, users(:alice), 2_000) }
+  end
+
+  test "the high bidder may raise their own bid while the reserve isn't met, without an outbid email" do
+    atlas = listings(:atlas) # reserve $200
+    place_bid(atlas, users(:alice), 5_000)
+    assert_no_enqueued_emails do
+      place_bid(atlas, users(:alice), 15_000)
+    end
+    atlas.reload
+    assert_equal 15_000, atlas.current_price_cents
+    assert_equal users(:alice), atlas.high_bid.user
+    assert_equal 2, atlas.bids_count
+    assert_not atlas.reserve_met?
+
+    place_bid(atlas, users(:alice), 20_000) # meets the reserve
+    assert atlas.reload.reserve_met?
+    assert_raises(Bids::Place::AlreadyHigh) { place_bid(atlas.reload, users(:alice), 25_000) }
+  end
+
+  test "raising your own bid still has to clear the minimum increment" do
+    atlas = listings(:atlas)
+    place_bid(atlas, users(:alice), 5_000)
+    assert_raises(Bids::Place::TooLow) { place_bid(atlas.reload, users(:alice), 5_200) }
   end
 
   test "emails the previous high bidder, captured inside the lock" do

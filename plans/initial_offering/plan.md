@@ -206,8 +206,9 @@ listing.with_lock do               # SELECT ... FOR UPDATE on the listing row
   raise Closed     unless listing.active? && Time.current < listing.ends_at
   raise AdminBid   if user.admin?
   raise TooLow     if amount < listing.minimum_next_bid_cents
-  raise AlreadyHigh if listing.high_bid&.user_id == user.id
-  previous_high_bidder = listing.high_bid&.user        # captured INSIDE the lock
+  raising_own = listing.high_bid&.user_id == user.id
+  raise AlreadyHigh if raising_own && listing.reserve_met?   # may raise own bid only while reserve unmet
+  previous_high_bidder = listing.high_bid&.user unless raising_own   # captured INSIDE the lock
   bid = listing.bids.create!(user:, amount_cents: amount)
   listing.current_price_cents = amount
   listing.high_bid = bid
@@ -219,6 +220,10 @@ broadcast neutral panel + history
 OutbidMailer.outbid(previous_high_bidder, listing).deliver_later if previous_high_bidder
 Listings::CloseJob.set(wait_until: listing.ends_at).perform_later(listing.id) if ends_at changed
 ```
+- **Raising your own bid:** the high bidder can't bid again, except while the hidden reserve is not met.
+  Then they may raise their own bid (still at least current price + increment) to try to meet it. No outbid
+  email is sent in that case. Their banner reads "You're the high bidder, but the reserve isn't met yet…"
+  (the panel carries a viewer-neutral `data-reserve-met`).
 - `rate_limit` on bid creation, **keyed by user id** (e.g. 10/min).
 - **Soft close / anti-sniping** (built, off by default): a bid in the last N minutes moves `ends_at`
   to now + N minutes. A new `CloseJob` is enqueued for the new end. The original job still fires at
@@ -831,3 +836,6 @@ Phase 5, shipments and scenarios in Phase 6. Each of those phases updates the se
   - **API:** rate limit is 300 requests per minute per token.
   - **System tests:** a small workaround in `test/application_system_test_case.rb` for Capybara 3.40's Chrome session
     reset, which current Chrome rejects; and Chrome's password-manager prompts are disabled.
+- **High bidder vs. reserve (2026-12-18):** a high bidder whose bid is under the hidden reserve can raise their own
+  bid to try to meet it (before, `AlreadyHigh` blocked them, so the auction could only close unsold). Once the
+  reserve is met, or when there is no reserve, raising your own bid is still refused (§3.3).

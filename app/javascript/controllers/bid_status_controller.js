@@ -20,7 +20,7 @@ export default class extends Controller {
     if (!this.hasPanelTarget) return
     const panel = this.panelTarget
     const highBidderId = panel.dataset.highBidderId || ""
-    this.renderBanner(highBidderId)
+    this.renderBanner(highBidderId, panel.dataset.reserveMet !== "false")
 
     const minCents = parseInt(panel.dataset.minNextBidCents, 10)
     if (this.hasInputTarget && !Number.isNaN(minCents)) this.inputTarget.min = (minCents / 100).toFixed(2)
@@ -28,12 +28,16 @@ export default class extends Controller {
     if (panel.dataset.biddable !== "true") this.ended()
   }
 
-  renderBanner(highBidderId) {
+  renderBanner(highBidderId, reserveMet) {
     if (!this.hasBannerTarget) return
     const userId = this.currentUserId
     let text = ""
     let kind = ""
-    if (userId && highBidderId && highBidderId === userId) {
+    if (userId && highBidderId && highBidderId === userId && !reserveMet) {
+      // The high bidder may raise their own bid until the hidden reserve is met.
+      text = "You're the high bidder, but the reserve isn't met yet. Raise your bid to try to meet it."
+      kind = "reserve"
+    } else if (userId && highBidderId && highBidderId === userId) {
       text = "You're the high bidder"
       kind = "winning"
     } else if (userId && this.hasBidValue) {

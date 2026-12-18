@@ -4,6 +4,7 @@
      data-min-next-bid-cents="<%= listing.minimum_next_bid_cents %>"
      data-min-next-bid="<%= money(listing.minimum_next_bid_cents) %>"
      data-ends-at="<%= listing.ends_at.utc.iso8601 %>"
+     data-reserve-met="<%= listing.reserve_met? %>"
      data-biddable="<%= listing.biddable? %>">
   <div class="price-row">
     <div>

@@ -54,6 +54,26 @@ class SignUpAndBidTest < ApplicationSystemTestCase
     assert_text "You've been outbid"
   end
 
+  test "the high bidder can raise their bid until the reserve is met" do
+    listing = listings(:atlas) # starts at $50, reserve $200
+    sign_in(users(:alice))
+    visit listing_path(listing)
+    fill_in "Your bid (USD)", with: "60"
+    click_on "Place bid"
+    assert_text "the reserve isn't met yet"
+
+    fill_in "Your bid (USD)", with: "200"
+    click_on "Place bid"
+    assert_selector "[data-testid=current-price]", text: "$200.00"
+    assert_selector ".badge-reserve-met", text: "Reserve met"
+    assert_selector ".bid-banner", text: "You're the high bidder"
+    assert_no_text "the reserve isn't met yet"
+
+    fill_in "Your bid (USD)", with: "250"
+    click_on "Place bid"
+    assert_text "You're already the high bidder."
+  end
+
   test "the countdown reaching zero hides the bid form" do
     listing = create_listing(ends_at: 4.seconds.from_now)
     sign_in(users(:alice))

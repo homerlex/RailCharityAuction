@@ -102,7 +102,8 @@ The script refuses to run in production.
   descriptions, and sort by ending soonest, newest or price.
 - **Bidding** (signed-in bidders only; admins can't bid):
   - The first bid must be at least the starting price; after that, at least current price + minimum increment.
-  - You can't outbid yourself. Bids are limited to 10 per minute per user.
+  - You can't outbid yourself, except while the reserve isn't met: then the high bidder may raise their own
+    bid to try to meet it. Bids are limited to 10 per minute per user.
   - The price, bid count and bid history update live for everyone viewing the item. Bidder names are
     masked (`J***e`). Your own "You're the high bidder" / "You've been outbid" banner is worked out in your
     browser. Your typed bid is never wiped by a live update.

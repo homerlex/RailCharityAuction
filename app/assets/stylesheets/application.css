@@ -133,6 +133,7 @@ legend { font-weight: 700; padding: 0 0.3rem; }
 .bid-banner { padding: 0.6rem 1rem; border-radius: var(--radius); font-weight: 600; margin-bottom: 0.75rem; }
 .bid-banner-winning { background: var(--ok-bg); color: #155b45; }
 .bid-banner-outbid { background: var(--alert-bg); color: #8c1d18; }
+.bid-banner-reserve { background: var(--warn-bg); color: #6b4e00; }
 .bid-form .bid-row { display: flex; gap: 0.5rem; }
 .bid-form input[type="number"] { max-width: 220px; font-size: 1.1rem; }
 .ended-note { font-weight: 600; color: var(--muted); }

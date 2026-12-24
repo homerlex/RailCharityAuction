@@ -1,6 +1,35 @@
-# Admin JSON API (v1, read-only)
+# Admin API (v1, read-only)
 
-Base path: `/api/v1/admin`. Every endpoint is `GET` and returns JSON.
+REST base path: `/api/v1/admin`; its endpoints are `GET`. The GraphQL endpoint is `POST /api/v1/graphql`.
+
+## GraphQL
+
+The GraphQL endpoint is `POST /api/v1/graphql`. It uses the same admin bearer token authentication,
+rate limit, and token `last_used_at` update as the REST API. Requests use the usual JSON envelope:
+
+```bash
+curl -X POST http://localhost:3000/api/v1/graphql \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  --data '{"query":"{ listings { id title status currentPriceCents currentPrice reserveMet category { id name } } stats { raisedCents raised activeListings pendingPayments pendingShipments failedShipments } }"}'
+```
+
+The read-only query fields currently available are `listings(status:, categoryId:)`, `listing(id:)`,
+`categories`, and `stats`. A list returns at most 100 records, ordered by id. Listing fields are
+explicitly defined in the schema; they do not include bidder identities, addresses, tokens, or raw
+gateway data. GraphQL validation errors use the standard GraphQL `errors` array; authentication and
+rate-limit failures retain the REST API's `{ "error": { "code": "...", "message": "..." } }` shape.
+Queries are limited to a complexity score of 500 and a depth of 15. Each `listings` selection costs at
+least 100 complexity points because one resolver can return up to 100 rows. Requests over either limit
+are rejected during query validation before resolvers run.
+
+Example using variables:
+
+```json
+{
+  "query": "query Listings($status: String!) { listings(status: $status) { id title currentPrice } }",
+  "variables": { "status": "active" }
+}
+```
 
 ## Authentication
 

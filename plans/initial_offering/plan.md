@@ -520,7 +520,7 @@ A recurring `Shipping::ReconcileJob` (every 10 minutes) looks only at shipment r
 
 ---
 
-## 8. Admin JSON API (read-only, v1)
+## 8. Admin API (read-only, v1)
 
 Namespace `/api/v1/admin`, rendered with jbuilder. Auth: `Authorization: Bearer <token>`. The token
 must belong to an admin and must not be revoked or expired. `last_used_at` is updated on use.
@@ -544,7 +544,10 @@ idempotency keys, `form_token`, `source_fingerprint`. Shipping addresses appear 
 Conventions: Pagy pagination with `meta: { page, per_page, total, next }` plus `Link` headers. Money
 appears as both `amount_cents` and `amount` (formatted string). Timestamps are ISO 8601 UTC.
 Errors use the shape `{ error: { code, message } }` with 401/403/404/422. A rate limit applies per token.
-Documentation lives in `docs/api.md` with curl examples.
+Documentation lives in `docs/api.md` with curl examples. In addition to the REST endpoints, `POST /api/v1/graphql`
+provides read-only GraphQL queries for listings, a single listing, categories, and aggregate stats. It shares REST
+authentication, token rate limits, and field allowlists; list results are capped at 100 records. GraphQL schema and
+request examples are documented in `docs/api.md`.
 
 *(Write endpoints, such as triggering a shipment retry through the API, are a likely next step but
 not part of v1.)*
@@ -938,3 +941,5 @@ Phase 5, shipments and scenarios in Phase 6. Each of those phases updates the se
   sent under the current key and every retry resends it; it is cleared when the key changes. A conflict still never
   rotates the key automatically (the earlier request may have made a label); the admin gets an explicit "Retry with a
   new key" action (`POST /admin/shipments/:id/retry_with_new_key`) instead of the re-save workaround.
+- **GraphQL admin API (2026-12-24):** added `POST /api/v1/graphql` for read-only listing, category, and stats queries.
+  It uses the existing admin bearer token authentication and is documented alongside REST in `docs/api.md`.

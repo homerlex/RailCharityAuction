@@ -28,7 +28,7 @@ All nine phases of the initial plan are built:
   log and retries, manual retry with key rotation, stuck-shipment sweeper, tracking email
 - [x] **Back office** (phase 7): dashboard, orders (cancel, settle by hand, mark refunded), shipments, users,
   API tokens, Mission Control – Jobs
-- [x] **Admin API** (phase 8): read-only JSON API with bearer tokens and field allowlists ([docs/api.md](docs/api.md))
+- [x] **Admin API** (phase 8): read-only REST and GraphQL APIs with bearer tokens and field allowlists ([docs/api.md](docs/api.md))
 - [x] **Hardening** (phase 9): system tests for the main flows, coverage gate, Brakeman clean
 
 ## Requirements and setup
@@ -229,8 +229,16 @@ Admins see **Back office** in the header (`/admin`):
 
 ## Admin API
 
-Read-only JSON at `/api/v1/admin`. Create a token in **Back office → API tokens** (it belongs to you and works
-only while you're an admin), then:
+Read-only REST at `/api/v1/admin` and GraphQL at `POST /api/v1/graphql`. Both use bearer tokens created in
+**Back office → API tokens** (the token belongs to you and works only while you're an admin). GraphQL example:
+
+```bash
+curl -X POST http://localhost:3000/api/v1/graphql \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  --data '{"query":"{ listings { id title currentPrice } stats { raised activeListings } }"}'
+```
+
+REST example:
 
 ```bash
 curl -H "Authorization: Bearer $TOKEN" http://localhost:3000/api/v1/admin/stats

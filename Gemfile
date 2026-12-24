@@ -85,3 +85,5 @@ end
 group :test do
   gem "simplecov", require: false
 end
+
+gem "graphql", "~> 2.6"

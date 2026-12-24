@@ -53,6 +53,30 @@ class AdminApiTest < ActionDispatch::IntegrationTest
     assert @token.reload.last_used_at
   end
 
+  test "GraphQL endpoint shares admin token authentication and exposes allowlisted queries" do
+    post "/api/v1/graphql", params: { query: '{ listings(status: "sold") { id title currentPriceCents currentPrice reserveMet category { name } } stats { raisedCents raised } }' },
+         headers: { "Authorization" => "Bearer #{@token.plain_token}" }
+    assert_response :success, response.body
+    assert response.parsed_body.key?("data"), response.body
+    body = response.parsed_body.fetch("data")
+    assert_equal "API Painting", body.fetch("listings").sole.fetch("title")
+    assert_equal "$25.00", body.fetch("listings").sole.fetch("currentPrice")
+    assert body.fetch("listings").sole.fetch("reserveMet")
+    assert body.fetch("stats").key?("raisedCents")
+
+    post "/api/v1/graphql", params: { query: "{ categories { id name } }" }
+    assert_response :unauthorized
+  end
+
+  test "GraphQL rejects queries above the schema complexity limit" do
+    aliases = (1..10).map { |index| "listing_set_#{index}: listings { id }" }.join(" ")
+    post "/api/v1/graphql", params: { query: "{ #{aliases} }" },
+         headers: { "Authorization" => "Bearer #{@token.plain_token}" }
+
+    assert_response :success
+    assert_match(/complexity/i, response.parsed_body.fetch("errors").first.fetch("message"))
+  end
+
   test "listings: shape, money, winner from the order, filters, pagination" do
     body = api_get "/api/v1/admin/listings", status: "sold"
     assert_response :success

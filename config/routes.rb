@@ -62,6 +62,7 @@ Rails.application.routes.draw do
   end
 
   namespace :api, defaults: { format: :json } do
+    post "v1/graphql" => "graphql#execute"
     namespace :v1 do
       namespace :admin do
         resources :listings, only: %i[index show] do

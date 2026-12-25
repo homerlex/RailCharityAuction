@@ -68,7 +68,7 @@ group :test do
 end
 
 # Pagination for HTML and the admin API
-gem "pagy", "~> 9.3"
+gem "pagy", "~> 43.8"
 # Solid Queue dashboard, mounted at /admin/jobs behind the admin check
 gem "mission_control-jobs"
 
